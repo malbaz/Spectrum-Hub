@@ -86,77 +86,85 @@ export default function DashboardPage() {
     <div className="space-y-6">
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">إجمالي المهام</p>
-                {tasksLoading ? (
-                  <Skeleton className="h-8 w-16 mt-1" />
-                ) : (
-                  <p className="text-3xl font-bold" data-testid="text-total-tasks">{stats.totalTasks}</p>
-                )}
+        <Link href="/tasks">
+          <Card className="cursor-pointer hover-elevate transition-all" data-testid="card-total-tasks">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">إجمالي المهام</p>
+                  {tasksLoading ? (
+                    <Skeleton className="h-8 w-16 mt-1" />
+                  ) : (
+                    <p className="text-3xl font-bold" data-testid="text-total-tasks">{stats.totalTasks}</p>
+                  )}
+                </div>
+                <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <ListTodo className="h-6 w-6 text-primary" />
+                </div>
               </div>
-              <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center">
-                <ListTodo className="h-6 w-6 text-primary" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">المهام المكتملة</p>
-                {tasksLoading ? (
-                  <Skeleton className="h-8 w-16 mt-1" />
-                ) : (
-                  <p className="text-3xl font-bold text-green-600" data-testid="text-completed-tasks">{stats.completedTasks}</p>
-                )}
+        <Link href="/tasks?status=completed">
+          <Card className="cursor-pointer hover-elevate transition-all" data-testid="card-completed-tasks">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">المهام المكتملة</p>
+                  {tasksLoading ? (
+                    <Skeleton className="h-8 w-16 mt-1" />
+                  ) : (
+                    <p className="text-3xl font-bold text-green-600" data-testid="text-completed-tasks">{stats.completedTasks}</p>
+                  )}
+                </div>
+                <div className="h-12 w-12 rounded-lg bg-green-500/10 flex items-center justify-center">
+                  <CheckCircle2 className="h-6 w-6 text-green-600" />
+                </div>
               </div>
-              <div className="h-12 w-12 rounded-lg bg-green-500/10 flex items-center justify-center">
-                <CheckCircle2 className="h-6 w-6 text-green-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">الموظفين</p>
-                {employeesLoading ? (
-                  <Skeleton className="h-8 w-16 mt-1" />
-                ) : (
-                  <p className="text-3xl font-bold" data-testid="text-total-employees">{stats.totalEmployees}</p>
-                )}
+        <Link href="/employees">
+          <Card className="cursor-pointer hover-elevate transition-all" data-testid="card-employees">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">الموظفين</p>
+                  {employeesLoading ? (
+                    <Skeleton className="h-8 w-16 mt-1" />
+                  ) : (
+                    <p className="text-3xl font-bold" data-testid="text-total-employees">{stats.totalEmployees}</p>
+                  )}
+                </div>
+                <div className="h-12 w-12 rounded-lg bg-accent/10 flex items-center justify-center">
+                  <Users className="h-6 w-6 text-accent" />
+                </div>
               </div>
-              <div className="h-12 w-12 rounded-lg bg-accent/10 flex items-center justify-center">
-                <Users className="h-6 w-6 text-accent" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">أحداث اليوم</p>
-                {eventsLoading ? (
-                  <Skeleton className="h-8 w-16 mt-1" />
-                ) : (
-                  <p className="text-3xl font-bold" data-testid="text-today-events">{stats.todayEvents}</p>
-                )}
+        <Link href="/agenda">
+          <Card className="cursor-pointer hover-elevate transition-all" data-testid="card-today-events">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">أحداث اليوم</p>
+                  {eventsLoading ? (
+                    <Skeleton className="h-8 w-16 mt-1" />
+                  ) : (
+                    <p className="text-3xl font-bold" data-testid="text-today-events">{stats.todayEvents}</p>
+                  )}
+                </div>
+                <div className="h-12 w-12 rounded-lg bg-purple-500/10 flex items-center justify-center">
+                  <Calendar className="h-6 w-6 text-purple-600" />
+                </div>
               </div>
-              <div className="h-12 w-12 rounded-lg bg-purple-500/10 flex items-center justify-center">
-                <Calendar className="h-6 w-6 text-purple-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       {/* Progress and Quick Stats */}
