@@ -1,0 +1,503 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Plus, Search, Edit, Trash2, Users, Mail, Phone, Building, Briefcase } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Employee } from "@shared/schema";
+
+const employeeFormSchema = z.object({
+  employeeNumber: z.string().min(1, "رقم الموظف مطلوب"),
+  fullName: z.string().min(1, "الاسم الكامل مطلوب"),
+  email: z.string().email("البريد الإلكتروني غير صحيح"),
+  phone: z.string().optional(),
+  department: z.string().min(1, "القسم مطلوب"),
+  position: z.string().min(1, "المنصب مطلوب"),
+  role: z.enum(["admin", "manager", "employee"]),
+  isActive: z.boolean(),
+});
+
+type EmployeeFormData = z.infer<typeof employeeFormSchema>;
+
+const roleLabels = {
+  admin: "مدير النظام",
+  manager: "مدير",
+  employee: "موظف",
+};
+
+const roleColors = {
+  admin: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
+  manager: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
+  employee: "bg-gray-500/10 text-gray-700 dark:text-gray-400",
+};
+
+const departments = [
+  "إدارة الطيف الترددي",
+  "الشؤون الفنية",
+  "الشؤون الإدارية",
+  "تقنية المعلومات",
+  "التراخيص",
+  "الرقابة والتفتيش",
+];
+
+export default function EmployeesPage() {
+  const { toast } = useToast();
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState<string>("all");
+
+  const { data: employees, isLoading } = useQuery<Employee[]>({
+    queryKey: ["/api/employees"],
+  });
+
+  const form = useForm<EmployeeFormData>({
+    resolver: zodResolver(employeeFormSchema),
+    defaultValues: {
+      employeeNumber: "",
+      fullName: "",
+      email: "",
+      phone: "",
+      department: "",
+      position: "",
+      role: "employee",
+      isActive: true,
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (data: EmployeeFormData) => {
+      return apiRequest("POST", "/api/employees", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      toast({ title: "تمت إضافة الموظف بنجاح" });
+      setIsDialogOpen(false);
+      form.reset();
+    },
+    onError: () => {
+      toast({ title: "حدث خطأ", description: "فشل في إضافة الموظف", variant: "destructive" });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (data: EmployeeFormData & { id: string }) => {
+      return apiRequest("PUT", `/api/employees/${data.id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      toast({ title: "تم تحديث بيانات الموظف بنجاح" });
+      setIsDialogOpen(false);
+      setEditingEmployee(null);
+      form.reset();
+    },
+    onError: () => {
+      toast({ title: "حدث خطأ", description: "فشل في تحديث البيانات", variant: "destructive" });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest("DELETE", `/api/employees/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      toast({ title: "تم حذف الموظف بنجاح" });
+    },
+    onError: () => {
+      toast({ title: "حدث خطأ", description: "فشل في حذف الموظف", variant: "destructive" });
+    },
+  });
+
+  const handleOpenDialog = (employee?: Employee) => {
+    if (employee) {
+      setEditingEmployee(employee);
+      form.reset({
+        employeeNumber: employee.employeeNumber,
+        fullName: employee.fullName,
+        email: employee.email,
+        phone: employee.phone || "",
+        department: employee.department,
+        position: employee.position,
+        role: employee.role as any,
+        isActive: employee.isActive,
+      });
+    } else {
+      setEditingEmployee(null);
+      form.reset({
+        employeeNumber: "",
+        fullName: "",
+        email: "",
+        phone: "",
+        department: "",
+        position: "",
+        role: "employee",
+        isActive: true,
+      });
+    }
+    setIsDialogOpen(true);
+  };
+
+  const onSubmit = (data: EmployeeFormData) => {
+    if (editingEmployee) {
+      updateMutation.mutate({ ...data, id: editingEmployee.id });
+    } else {
+      createMutation.mutate(data);
+    }
+  };
+
+  const getInitials = (name: string) => {
+    return name.split(" ").map(n => n[0]).join("").slice(0, 2);
+  };
+
+  const filteredEmployees = employees?.filter(emp => {
+    const matchesSearch = emp.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      emp.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      emp.employeeNumber.includes(searchQuery);
+    const matchesDepartment = departmentFilter === "all" || emp.department === departmentFilter;
+    return matchesSearch && matchesDepartment;
+  }) || [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">دليل الموظفين</h1>
+          <p className="text-muted-foreground">إدارة بيانات الموظفين والهيكل التنظيمي</p>
+        </div>
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={() => handleOpenDialog()} data-testid="button-add-employee">
+              <Plus className="h-4 w-4 ml-2" />
+              إضافة موظف
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{editingEmployee ? "تعديل بيانات الموظف" : "إضافة موظف جديد"}</DialogTitle>
+            </DialogHeader>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="employeeNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>رقم الموظف</FormLabel>
+                      <FormControl>
+                        <Input {...field} placeholder="أدخل رقم الموظف" data-testid="input-employee-number" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="fullName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>الاسم الكامل</FormLabel>
+                      <FormControl>
+                        <Input {...field} placeholder="أدخل الاسم الكامل" data-testid="input-employee-name" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>البريد الإلكتروني</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="email" placeholder="example@domain.com" data-testid="input-employee-email" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="phone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>رقم الهاتف</FormLabel>
+                      <FormControl>
+                        <Input {...field} placeholder="أدخل رقم الهاتف" data-testid="input-employee-phone" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="department"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>القسم</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-employee-department">
+                            <SelectValue placeholder="اختر القسم" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {departments.map(dept => (
+                            <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="position"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>المنصب</FormLabel>
+                      <FormControl>
+                        <Input {...field} placeholder="أدخل المنصب الوظيفي" data-testid="input-employee-position" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="role"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>الدور</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-employee-role">
+                            <SelectValue placeholder="اختر الدور" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="employee">موظف</SelectItem>
+                          <SelectItem value="manager">مدير</SelectItem>
+                          <SelectItem value="admin">مدير النظام</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="flex justify-end gap-2 pt-4">
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    onClick={() => setIsDialogOpen(false)}
+                    data-testid="button-cancel-employee"
+                  >
+                    إلغاء
+                  </Button>
+                  <Button 
+                    type="submit" 
+                    disabled={createMutation.isPending || updateMutation.isPending}
+                    data-testid="button-save-employee"
+                  >
+                    {createMutation.isPending || updateMutation.isPending ? "جاري الحفظ..." : "حفظ"}
+                  </Button>
+                </div>
+              </form>
+            </Form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Filters */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="بحث بالاسم أو البريد الإلكتروني..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pr-9"
+                data-testid="input-search-employees"
+              />
+            </div>
+            <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+              <SelectTrigger className="w-full sm:w-56" data-testid="select-filter-department">
+                <Building className="h-4 w-4 ml-2" />
+                <SelectValue placeholder="تصفية حسب القسم" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">جميع الأقسام</SelectItem>
+                {departments.map(dept => (
+                  <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Employees Grid */}
+      {isLoading ? (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3, 4, 5, 6].map(i => (
+            <Card key={i}>
+              <CardContent className="p-6">
+                <Skeleton className="h-24 w-full" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : filteredEmployees.length === 0 ? (
+        <Card>
+          <CardContent className="py-12">
+            <div className="text-center text-muted-foreground">
+              <Users className="h-12 w-12 mx-auto mb-3 opacity-50" />
+              <p className="text-lg">لا يوجد موظفين</p>
+              <p className="text-sm">ابدأ بإضافة موظف جديد</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredEmployees.map(employee => (
+            <Card key={employee.id} className="hover-elevate" data-testid={`employee-card-${employee.id}`}>
+              <CardContent className="p-6">
+                <div className="flex items-start gap-4">
+                  <Avatar className="h-14 w-14">
+                    <AvatarFallback className="bg-primary/10 text-primary text-lg">
+                      {getInitials(employee.fullName)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h3 className="font-semibold truncate">{employee.fullName}</h3>
+                      {!employee.isActive && (
+                        <Badge variant="secondary" className="text-xs">غير نشط</Badge>
+                      )}
+                    </div>
+                    <Badge className={`${roleColors[employee.role as keyof typeof roleColors]} mb-2`}>
+                      {roleLabels[employee.role as keyof typeof roleLabels]}
+                    </Badge>
+                    <div className="space-y-1 text-sm text-muted-foreground">
+                      <div className="flex items-center gap-2">
+                        <Briefcase className="h-3.5 w-3.5" />
+                        <span className="truncate">{employee.position}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Building className="h-3.5 w-3.5" />
+                        <span className="truncate">{employee.department}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Mail className="h-3.5 w-3.5" />
+                        <span className="truncate">{employee.email}</span>
+                      </div>
+                      {employee.phone && (
+                        <div className="flex items-center gap-2">
+                          <Phone className="h-3.5 w-3.5" />
+                          <span>{employee.phone}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 mt-4 pt-4 border-t">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleOpenDialog(employee)}
+                    data-testid={`button-edit-employee-${employee.id}`}
+                  >
+                    <Edit className="h-4 w-4 ml-1" />
+                    تعديل
+                  </Button>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="text-destructive"
+                        data-testid={`button-delete-employee-${employee.id}`}
+                      >
+                        <Trash2 className="h-4 w-4 ml-1" />
+                        حذف
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>هل أنت متأكد من الحذف؟</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          سيتم حذف بيانات الموظف "{employee.fullName}" نهائياً ولا يمكن التراجع عن هذا الإجراء.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>إلغاء</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() => deleteMutation.mutate(employee.id)}
+                          className="bg-destructive text-destructive-foreground"
+                        >
+                          حذف
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
