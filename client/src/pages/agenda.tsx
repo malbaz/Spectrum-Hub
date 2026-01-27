@@ -42,6 +42,7 @@ import { Plus, Calendar, Clock, MapPin, Edit, Trash2, ChevronRight, ChevronLeft 
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths } from "date-fns";
 import { ar } from "date-fns/locale";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { ExportImportMenu } from "@/components/export-import-menu";
 import type { AgendaEvent } from "@shared/schema";
 
 const eventFormSchema = z.object({
@@ -472,8 +473,41 @@ export default function AgendaPage() {
 
       {/* All Events List */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
           <CardTitle>جميع الأحداث</CardTitle>
+          <ExportImportMenu
+            data={(events || []).map(event => ({
+              title: event.title,
+              description: event.description || "",
+              startTime: format(new Date(event.startTime), "yyyy-MM-dd HH:mm"),
+              endTime: format(new Date(event.endTime), "yyyy-MM-dd HH:mm"),
+              location: event.location || "",
+              isAllDay: event.isAllDay ? "نعم" : "لا",
+            }))}
+            columns={[
+              { key: "title", label: "العنوان" },
+              { key: "description", label: "الوصف" },
+              { key: "startTime", label: "وقت البداية" },
+              { key: "endTime", label: "وقت النهاية" },
+              { key: "location", label: "المكان" },
+              { key: "isAllDay", label: "طوال اليوم" },
+            ]}
+            filename="agenda"
+            title="الأجندة"
+            onImport={async (data) => {
+              for (const item of data) {
+                await apiRequest("POST", "/api/agenda", {
+                  title: item.title || "",
+                  description: item.description || "",
+                  startTime: new Date(item.startTime as string).toISOString(),
+                  endTime: new Date(item.endTime as string).toISOString(),
+                  location: item.location || "",
+                  isAllDay: item.isAllDay === "نعم",
+                });
+              }
+              queryClient.invalidateQueries({ queryKey: ["/api/agenda"] });
+            }}
+          />
         </CardHeader>
         <CardContent>
           {isLoading ? (

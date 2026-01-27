@@ -45,6 +45,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Plus, Search, Edit, Trash2, Users, Mail, Phone, Building, Briefcase } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { ExportImportMenu } from "@/components/export-import-menu";
 import type { Employee } from "@shared/schema";
 
 const employeeFormSchema = z.object({
@@ -358,32 +359,81 @@ export default function EmployeesPage() {
         </Dialog>
       </div>
 
-      {/* Filters */}
+      {/* Filters and Export/Import */}
       <Card>
         <CardContent className="p-4">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="بحث بالاسم أو البريد الإلكتروني..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pr-9"
-                data-testid="input-search-employees"
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="relative flex-1">
+                <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="بحث بالاسم أو البريد الإلكتروني..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pr-9"
+                  data-testid="input-search-employees"
+                />
+              </div>
+              <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+                <SelectTrigger className="w-full sm:w-56" data-testid="select-filter-department">
+                  <Building className="h-4 w-4 ml-2" />
+                  <SelectValue placeholder="تصفية حسب القسم" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">جميع الأقسام</SelectItem>
+                  {departments.map(dept => (
+                    <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end">
+              <ExportImportMenu
+                data={filteredEmployees.map(emp => ({
+                  employeeNumber: emp.employeeNumber,
+                  fullName: emp.fullName,
+                  email: emp.email,
+                  phone: emp.phone || "",
+                  department: emp.department,
+                  position: emp.position,
+                  role: roleLabels[emp.role as keyof typeof roleLabels],
+                  isActive: emp.isActive ? "نشط" : "غير نشط",
+                }))}
+                columns={[
+                  { key: "employeeNumber", label: "رقم الموظف" },
+                  { key: "fullName", label: "الاسم الكامل" },
+                  { key: "email", label: "البريد الإلكتروني" },
+                  { key: "phone", label: "رقم الهاتف" },
+                  { key: "department", label: "القسم" },
+                  { key: "position", label: "المنصب" },
+                  { key: "role", label: "الدور" },
+                  { key: "isActive", label: "الحالة" },
+                ]}
+                filename="employees"
+                title="الموظفين"
+                filterLabel={departmentFilter !== "all" ? `القسم: ${departmentFilter}` : undefined}
+                onImport={async (data) => {
+                  const roleMap: Record<string, string> = {
+                    "مدير النظام": "admin",
+                    "مدير": "manager",
+                    "موظف": "employee",
+                  };
+                  for (const item of data) {
+                    await apiRequest("POST", "/api/employees", {
+                      employeeNumber: item.employeeNumber || "",
+                      fullName: item.fullName || "",
+                      email: item.email || "",
+                      phone: item.phone || "",
+                      department: item.department || "",
+                      position: item.position || "",
+                      role: roleMap[item.role as string] || "employee",
+                      isActive: item.isActive !== "غير نشط",
+                    });
+                  }
+                  queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+                }}
               />
             </div>
-            <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
-              <SelectTrigger className="w-full sm:w-56" data-testid="select-filter-department">
-                <Building className="h-4 w-4 ml-2" />
-                <SelectValue placeholder="تصفية حسب القسم" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">جميع الأقسام</SelectItem>
-                {departments.map(dept => (
-                  <SelectItem key={dept} value={dept}>{dept}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
         </CardContent>
       </Card>

@@ -47,6 +47,7 @@ import { Plus, Search, Edit, Trash2, ListTodo, Filter } from "lucide-react";
 import { format } from "date-fns";
 import { ar } from "date-fns/locale";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { ExportImportMenu } from "@/components/export-import-menu";
 import type { Task, Employee } from "@shared/schema";
 
 const taskFormSchema = z.object({
@@ -362,33 +363,83 @@ export default function TasksPage() {
         </Dialog>
       </div>
 
-      {/* Filters */}
+      {/* Filters and Export/Import */}
       <Card>
         <CardContent className="p-4">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="بحث في المهام..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pr-9"
-                data-testid="input-search-tasks"
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="relative flex-1">
+                <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="بحث في المهام..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pr-9"
+                  data-testid="input-search-tasks"
+                />
+              </div>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-full sm:w-48" data-testid="select-filter-status">
+                  <Filter className="h-4 w-4 ml-2" />
+                  <SelectValue placeholder="تصفية حسب الحالة" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">جميع الحالات</SelectItem>
+                  <SelectItem value="pending">قيد الانتظار</SelectItem>
+                  <SelectItem value="in_progress">قيد التنفيذ</SelectItem>
+                  <SelectItem value="completed">مكتملة</SelectItem>
+                  <SelectItem value="cancelled">ملغاة</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end">
+              <ExportImportMenu
+                data={filteredTasks.map(task => ({
+                  id: task.id,
+                  title: task.title,
+                  description: task.description || "",
+                  status: statusLabels[task.status as keyof typeof statusLabels],
+                  priority: priorityLabels[task.priority as keyof typeof priorityLabels],
+                  assignedTo: employees?.find(e => e.id === task.assignedTo)?.fullName || "",
+                  dueDate: task.dueDate ? format(new Date(task.dueDate), "yyyy-MM-dd") : "",
+                }))}
+                columns={[
+                  { key: "title", label: "العنوان" },
+                  { key: "description", label: "الوصف" },
+                  { key: "status", label: "الحالة" },
+                  { key: "priority", label: "الأولوية" },
+                  { key: "assignedTo", label: "المسند إليه" },
+                  { key: "dueDate", label: "تاريخ الاستحقاق" },
+                ]}
+                filename="tasks"
+                title="المهام"
+                filterLabel={statusFilter !== "all" ? `الحالة: ${statusLabels[statusFilter as keyof typeof statusLabels]}` : undefined}
+                onImport={async (data) => {
+                  const statusMap: Record<string, string> = {
+                    "قيد الانتظار": "pending",
+                    "قيد التنفيذ": "in_progress",
+                    "مكتملة": "completed",
+                    "ملغاة": "cancelled",
+                  };
+                  const priorityMap: Record<string, string> = {
+                    "منخفضة": "low",
+                    "متوسطة": "medium",
+                    "عالية": "high",
+                    "عاجلة": "urgent",
+                  };
+                  for (const item of data) {
+                    await apiRequest("POST", "/api/tasks", {
+                      title: item.title || "",
+                      description: item.description || "",
+                      status: statusMap[item.status as string] || "pending",
+                      priority: priorityMap[item.priority as string] || "medium",
+                      dueDate: item.dueDate || null,
+                    });
+                  }
+                  queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+                }}
               />
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full sm:w-48" data-testid="select-filter-status">
-                <Filter className="h-4 w-4 ml-2" />
-                <SelectValue placeholder="تصفية حسب الحالة" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">جميع الحالات</SelectItem>
-                <SelectItem value="pending">قيد الانتظار</SelectItem>
-                <SelectItem value="in_progress">قيد التنفيذ</SelectItem>
-                <SelectItem value="completed">مكتملة</SelectItem>
-                <SelectItem value="cancelled">ملغاة</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
         </CardContent>
       </Card>
