@@ -1,201 +1,412 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Radio, Shield, Users, BarChart3, Calendar, CheckCircle2 } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { Radio, Lock, User, Shield, Users, BarChart3, Calendar, CheckCircle2 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Employee } from "@shared/schema";
+
+function LoginForm() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!username.trim() || !password.trim()) {
+      toast({
+        title: "خطأ",
+        description: "الرجاء إدخال اسم المستخدم وكلمة المرور",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await apiRequest("POST", "/api/auth/login", { username, password });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+      toast({
+        title: "تم تسجيل الدخول بنجاح",
+        description: "مرحباً بك في نظام إدارة المهام",
+      });
+      setLocation("/");
+    } catch (error: any) {
+      toast({
+        title: "فشل تسجيل الدخول",
+        description: error.message || "اسم المستخدم أو كلمة المرور غير صحيحة",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <Card className="w-full max-w-md">
+      <CardHeader className="text-center space-y-4">
+        <div className="mx-auto h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
+          <Radio className="h-8 w-8 text-primary" />
+        </div>
+        <div>
+          <CardTitle className="text-2xl">تسجيل الدخول</CardTitle>
+          <CardDescription className="mt-2">أدخل بيانات الدخول الخاصة بك</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="username">اسم المستخدم</Label>
+            <div className="relative">
+              <User className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="username"
+                type="text"
+                placeholder="أدخل اسم المستخدم"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="pr-10"
+                data-testid="input-username"
+                autoComplete="username"
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">كلمة المرور</Label>
+            <div className="relative">
+              <Lock className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="password"
+                type="password"
+                placeholder="أدخل كلمة المرور"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="pr-10"
+                data-testid="input-password"
+                autoComplete="current-password"
+              />
+            </div>
+          </div>
+          <Button 
+            type="submit" 
+            className="w-full" 
+            disabled={isLoading}
+            data-testid="button-login"
+          >
+            {isLoading ? "جاري تسجيل الدخول..." : "تسجيل الدخول"}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function SetupForm() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const [formData, setFormData] = useState({
+    fullName: "",
+    email: "",
+    employeeNumber: "001",
+    department: "إدارة الطيف",
+    position: "مدير النظام",
+    username: "",
+    password: "",
+    confirmPassword: "",
+  });
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!formData.fullName || !formData.email || !formData.username || !formData.password) {
+      toast({
+        title: "خطأ",
+        description: "الرجاء ملء جميع الحقول المطلوبة",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      toast({
+        title: "خطأ",
+        description: "كلمتا المرور غير متطابقتين",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (formData.password.length < 4) {
+      toast({
+        title: "خطأ",
+        description: "كلمة المرور يجب أن تكون 4 أحرف على الأقل",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await apiRequest("POST", "/api/employees", {
+        fullName: formData.fullName,
+        email: formData.email,
+        employeeNumber: formData.employeeNumber,
+        department: formData.department,
+        position: formData.position,
+        role: "admin",
+        username: formData.username,
+        password: formData.password,
+      });
+
+      await apiRequest("POST", "/api/auth/login", {
+        username: formData.username,
+        password: formData.password,
+      });
+
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+      toast({
+        title: "تم إنشاء الحساب بنجاح",
+        description: "مرحباً بك في نظام إدارة المهام",
+      });
+      setLocation("/");
+    } catch (error: any) {
+      toast({
+        title: "فشل إنشاء الحساب",
+        description: error.message || "حدث خطأ أثناء إنشاء الحساب",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <Card className="w-full max-w-lg">
+      <CardHeader className="text-center space-y-4">
+        <div className="mx-auto h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
+          <Shield className="h-8 w-8 text-primary" />
+        </div>
+        <div>
+          <CardTitle className="text-2xl">إعداد النظام</CardTitle>
+          <CardDescription className="mt-2">
+            مرحباً بك! قم بإنشاء حساب المدير الأول للبدء
+          </CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2 col-span-2">
+              <Label htmlFor="fullName">الاسم الكامل *</Label>
+              <Input
+                id="fullName"
+                placeholder="أدخل الاسم الكامل"
+                value={formData.fullName}
+                onChange={(e) => setFormData({...formData, fullName: e.target.value})}
+                data-testid="input-fullname"
+              />
+            </div>
+            <div className="space-y-2 col-span-2">
+              <Label htmlFor="email">البريد الإلكتروني *</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="example@domain.com"
+                value={formData.email}
+                onChange={(e) => setFormData({...formData, email: e.target.value})}
+                data-testid="input-email"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="department">القسم</Label>
+              <Input
+                id="department"
+                placeholder="القسم"
+                value={formData.department}
+                onChange={(e) => setFormData({...formData, department: e.target.value})}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="position">المنصب</Label>
+              <Input
+                id="position"
+                placeholder="المنصب"
+                value={formData.position}
+                onChange={(e) => setFormData({...formData, position: e.target.value})}
+              />
+            </div>
+          </div>
+
+          <div className="border-t pt-4 mt-4">
+            <h3 className="font-medium mb-3">بيانات تسجيل الدخول</h3>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="username">اسم المستخدم *</Label>
+                <Input
+                  id="username"
+                  placeholder="أدخل اسم المستخدم"
+                  value={formData.username}
+                  onChange={(e) => setFormData({...formData, username: e.target.value})}
+                  data-testid="input-setup-username"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="password">كلمة المرور *</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="كلمة المرور"
+                    value={formData.password}
+                    onChange={(e) => setFormData({...formData, password: e.target.value})}
+                    data-testid="input-setup-password"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirmPassword">تأكيد كلمة المرور *</Label>
+                  <Input
+                    id="confirmPassword"
+                    type="password"
+                    placeholder="تأكيد كلمة المرور"
+                    value={formData.confirmPassword}
+                    onChange={(e) => setFormData({...formData, confirmPassword: e.target.value})}
+                    data-testid="input-setup-confirm-password"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <Button 
+            type="submit" 
+            className="w-full" 
+            disabled={isLoading}
+            data-testid="button-setup-submit"
+          >
+            {isLoading ? "جاري إنشاء الحساب..." : "إنشاء الحساب والبدء"}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
 
 const features = [
   {
     icon: BarChart3,
     title: "لوحة تحكم متقدمة",
-    description: "إحصائيات شاملة ورسوم بيانية تفاعلية لمتابعة أداء الفريق والمهام",
+    description: "إحصائيات شاملة لمتابعة أداء الفريق",
   },
   {
     icon: Users,
     title: "دليل الموظفين",
-    description: "إدارة كاملة لبيانات الموظفين والهيكل التنظيمي للمكتب",
+    description: "إدارة كاملة لبيانات الموظفين",
   },
   {
     icon: Calendar,
     title: "أجندة متكاملة",
-    description: "تنظيم الاجتماعات والمواعيد مع إمكانية الربط بالتقويمات الخارجية",
-  },
-  {
-    icon: Shield,
-    title: "نظام صلاحيات",
-    description: "تحكم دقيق في صلاحيات المستخدمين حسب مهامهم ومسؤولياتهم",
+    description: "تنظيم الاجتماعات والمواعيد",
   },
   {
     icon: CheckCircle2,
     title: "إدارة المهام",
-    description: "توزيع المهام ومتابعة التقدم مع إشعارات للمواعيد النهائية",
-  },
-  {
-    icon: Radio,
-    title: "تصميم متجاوب",
-    description: "واجهة مستخدم عصرية تعمل على جميع الأجهزة بسلاسة",
+    description: "توزيع المهام ومتابعة التقدم",
   },
 ];
 
 export default function LandingPage() {
+  const { data: employees, isLoading } = useQuery<Employee[]>({
+    queryKey: ["/api/employees/check"],
+    queryFn: async () => {
+      const response = await fetch("/api/employees", { credentials: "include" });
+      if (response.status === 401) {
+        return [];
+      }
+      if (!response.ok) return [];
+      return response.json();
+    },
+    retry: false,
+  });
+
+  const needsSetup = !isLoading && (!employees || employees.length === 0);
+
   return (
-    <div className="min-h-screen bg-background">
-      {/* Navigation */}
+    <div className="min-h-screen bg-gradient-to-br from-background via-muted/20 to-background">
       <nav className="fixed top-0 right-0 left-0 z-50 backdrop-blur-md bg-background/80 border-b">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        <div className="container mx-auto px-4 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary">
               <Radio className="h-5 w-5 text-primary-foreground" />
             </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-foreground">إدارة الطيف الترددي</span>
-              <span className="text-xs text-muted-foreground hidden sm:block">نظام إدارة المهام</span>
-            </div>
+            <span className="font-bold text-foreground">إدارة الطيف الترددي</span>
           </div>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Button asChild data-testid="button-login">
-              <a href="/api/login">تسجيل الدخول</a>
-            </Button>
-          </div>
+          <ThemeToggle />
         </div>
       </nav>
 
-      {/* Hero Section */}
-      <section className="pt-32 pb-20 px-4">
+      <div className="pt-20 pb-12 px-4">
         <div className="container mx-auto max-w-6xl">
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
-            <div className="space-y-8">
+          <div className="grid lg:grid-cols-2 gap-12 items-center min-h-[calc(100vh-8rem)]">
+            <div className="flex justify-center lg:justify-start">
+              {isLoading ? (
+                <Card className="w-full max-w-md animate-pulse">
+                  <CardContent className="p-12">
+                    <div className="space-y-4">
+                      <div className="h-16 w-16 mx-auto rounded-full bg-muted" />
+                      <div className="h-6 w-32 mx-auto bg-muted rounded" />
+                      <div className="h-4 w-48 mx-auto bg-muted rounded" />
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : needsSetup ? (
+                <SetupForm />
+              ) : (
+                <LoginForm />
+              )}
+            </div>
+
+            <div className="hidden lg:block space-y-8">
               <div className="space-y-4">
-                <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold leading-tight">
+                <h1 className="text-4xl font-bold leading-tight">
                   نظام إدارة{" "}
                   <span className="text-primary">المهام والموظفين</span>
                 </h1>
-                <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
-                  منصة متكاملة لإدارة المهام والمشاريع وتنظيم أعمال مكتب إدارة الطيف الترددي
-                  بكفاءة عالية وأمان تام
+                <p className="text-lg text-muted-foreground leading-relaxed">
+                  منصة متكاملة لإدارة المهام والمشاريع وتنظيم أعمال مكتب إدارة الطيف الترددي بكفاءة عالية
                 </p>
               </div>
-              
-              <div className="flex flex-col sm:flex-row gap-4">
-                <Button size="lg" asChild data-testid="button-get-started">
-                  <a href="/api/login">ابدأ الآن</a>
-                </Button>
-                <Button size="lg" variant="outline" data-testid="button-learn-more">
-                  اعرف المزيد
-                </Button>
-              </div>
 
-              <div className="flex flex-wrap gap-6 pt-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <CheckCircle2 className="h-4 w-4 text-accent" />
-                  <span>واجهة عربية كاملة</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <CheckCircle2 className="h-4 w-4 text-accent" />
-                  <span>تصميم متجاوب</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <CheckCircle2 className="h-4 w-4 text-accent" />
-                  <span>حماية وأمان</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative">
-              <div className="absolute inset-0 bg-gradient-to-tr from-primary/20 to-accent/20 rounded-2xl blur-3xl" />
-              <Card className="relative overflow-hidden border-2">
-                <CardContent className="p-6">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-                          <BarChart3 className="h-6 w-6 text-primary" />
-                        </div>
-                        <div>
-                          <h3 className="font-semibold">لوحة التحكم</h3>
-                          <p className="text-sm text-muted-foreground">نظرة عامة على النظام</p>
-                        </div>
-                      </div>
+              <div className="grid grid-cols-2 gap-4">
+                {features.map((feature, index) => (
+                  <div key={index} className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
+                    <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      <feature.icon className="h-5 w-5 text-primary" />
                     </div>
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="bg-muted/50 rounded-lg p-4">
-                        <div className="text-2xl font-bold text-primary">24</div>
-                        <div className="text-sm text-muted-foreground">مهمة نشطة</div>
-                      </div>
-                      <div className="bg-muted/50 rounded-lg p-4">
-                        <div className="text-2xl font-bold text-accent">18</div>
-                        <div className="text-sm text-muted-foreground">موظف</div>
-                      </div>
-                      <div className="bg-muted/50 rounded-lg p-4">
-                        <div className="text-2xl font-bold text-chart-3">92%</div>
-                        <div className="text-sm text-muted-foreground">نسبة الإنجاز</div>
-                      </div>
-                      <div className="bg-muted/50 rounded-lg p-4">
-                        <div className="text-2xl font-bold text-chart-4">5</div>
-                        <div className="text-sm text-muted-foreground">اجتماعات اليوم</div>
-                      </div>
+                    <div>
+                      <h3 className="font-medium">{feature.title}</h3>
+                      <p className="text-sm text-muted-foreground">{feature.description}</p>
                     </div>
                   </div>
-                </CardContent>
-              </Card>
+                ))}
+              </div>
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* Features Section */}
-      <section className="py-20 px-4 bg-muted/30">
-        <div className="container mx-auto max-w-6xl">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">مميزات النظام</h2>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              نظام شامل يوفر جميع الأدوات اللازمة لإدارة المهام والموظفين بكفاءة
-            </p>
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {features.map((feature, index) => (
-              <Card key={index} className="hover-elevate group transition-all duration-300">
-                <CardContent className="p-6">
-                  <div className="mb-4 h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
-                    <feature.icon className="h-6 w-6 text-primary" />
-                  </div>
-                  <h3 className="font-semibold text-lg mb-2">{feature.title}</h3>
-                  <p className="text-muted-foreground">{feature.description}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section className="py-20 px-4">
-        <div className="container mx-auto max-w-4xl text-center">
-          <div className="bg-gradient-to-br from-primary/10 to-accent/10 rounded-2xl p-8 md:p-12">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">
-              ابدأ في تنظيم أعمالك اليوم
-            </h2>
-            <p className="text-lg text-muted-foreground mb-8 max-w-xl mx-auto">
-              سجل الدخول للوصول إلى لوحة التحكم وابدأ في إدارة المهام والموظفين
-            </p>
-            <Button size="lg" asChild data-testid="button-cta-login">
-              <a href="/api/login">تسجيل الدخول الآن</a>
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t py-8 px-4">
-        <div className="container mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Radio className="h-5 w-5 text-primary" />
-            <span className="font-semibold">مكتب إدارة الطيف الترددي</span>
-          </div>
+      <footer className="border-t py-6 px-4">
+        <div className="container mx-auto max-w-6xl flex items-center justify-center gap-4">
           <p className="text-sm text-muted-foreground">
-            © {new Date().getFullYear()} جميع الحقوق محفوظة
+            © {new Date().getFullYear()} مكتب إدارة الطيف الترددي - جميع الحقوق محفوظة
           </p>
         </div>
       </footer>

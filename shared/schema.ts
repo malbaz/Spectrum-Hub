@@ -24,6 +24,8 @@ export const employees = pgTable("employees", {
   role: userRoleEnum("role").default("employee").notNull(),
   isActive: boolean("is_active").default(true).notNull(),
   hireDate: timestamp("hire_date").defaultNow(),
+  username: varchar("username").unique(),
+  passwordHash: varchar("password_hash"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

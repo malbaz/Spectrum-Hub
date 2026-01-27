@@ -13,8 +13,9 @@ export interface IStorage {
   getEmployees(): Promise<Employee[]>;
   getEmployee(id: string): Promise<Employee | undefined>;
   getEmployeeByEmail(email: string): Promise<Employee | undefined>;
+  getEmployeeByUsername(username: string): Promise<Employee | undefined>;
   createEmployee(employee: InsertEmployee): Promise<Employee>;
-  updateEmployee(id: string, employee: Partial<InsertEmployee>): Promise<Employee | undefined>;
+  updateEmployee(id: string, employee: Partial<InsertEmployee & { username?: string; passwordHash?: string }>): Promise<Employee | undefined>;
   deleteEmployee(id: string): Promise<boolean>;
 
   // Tasks
@@ -51,6 +52,11 @@ export class DatabaseStorage implements IStorage {
 
   async getEmployeeByEmail(email: string): Promise<Employee | undefined> {
     const [employee] = await db.select().from(employees).where(eq(employees.email, email));
+    return employee;
+  }
+
+  async getEmployeeByUsername(username: string): Promise<Employee | undefined> {
+    const [employee] = await db.select().from(employees).where(eq(employees.username, username));
     return employee;
   }
 

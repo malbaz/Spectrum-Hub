@@ -43,7 +43,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Search, Edit, Trash2, Users, Mail, Phone, Building, Briefcase } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Users, Mail, Phone, Building, Briefcase, Key } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ExportImportMenu } from "@/components/export-import-menu";
 import type { Employee } from "@shared/schema";
@@ -88,6 +88,9 @@ export default function EmployeesPage() {
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState<string>("all");
+  const [credentialsDialogOpen, setCredentialsDialogOpen] = useState(false);
+  const [credentialsEmployee, setCredentialsEmployee] = useState<Employee | null>(null);
+  const [credentialsForm, setCredentialsForm] = useState({ username: "", password: "", confirmPassword: "" });
 
   const { data: employees, isLoading } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
@@ -150,6 +153,60 @@ export default function EmployeesPage() {
       toast({ title: "حدث خطأ", description: "فشل في حذف الموظف", variant: "destructive" });
     },
   });
+
+  const credentialsMutation = useMutation({
+    mutationFn: async (data: { id: string; username: string; password: string }) => {
+      return apiRequest("POST", `/api/employees/${data.id}/credentials`, {
+        username: data.username,
+        password: data.password,
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "تم تعيين بيانات الدخول بنجاح" });
+      setCredentialsDialogOpen(false);
+      setCredentialsForm({ username: "", password: "", confirmPassword: "" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "حدث خطأ", 
+        description: error.message || "فشل في تعيين بيانات الدخول", 
+        variant: "destructive" 
+      });
+    },
+  });
+
+  const handleOpenCredentialsDialog = (employee: Employee) => {
+    setCredentialsEmployee(employee);
+    setCredentialsForm({ username: (employee as any).username || "", password: "", confirmPassword: "" });
+    setCredentialsDialogOpen(true);
+  };
+
+  const handleSaveCredentials = () => {
+    if (!credentialsEmployee) return;
+    
+    if (!credentialsForm.username.trim()) {
+      toast({ title: "خطأ", description: "اسم المستخدم مطلوب", variant: "destructive" });
+      return;
+    }
+    if (!credentialsForm.password.trim()) {
+      toast({ title: "خطأ", description: "كلمة المرور مطلوبة", variant: "destructive" });
+      return;
+    }
+    if (credentialsForm.password !== credentialsForm.confirmPassword) {
+      toast({ title: "خطأ", description: "كلمتا المرور غير متطابقتين", variant: "destructive" });
+      return;
+    }
+    if (credentialsForm.password.length < 4) {
+      toast({ title: "خطأ", description: "كلمة المرور يجب أن تكون 4 أحرف على الأقل", variant: "destructive" });
+      return;
+    }
+
+    credentialsMutation.mutate({
+      id: credentialsEmployee.id,
+      username: credentialsForm.username,
+      password: credentialsForm.password,
+    });
+  };
 
   const handleOpenDialog = (employee?: Employee) => {
     if (employee) {
@@ -502,7 +559,16 @@ export default function EmployeesPage() {
                     </div>
                   </div>
                 </div>
-                <div className="flex justify-end gap-2 mt-4 pt-4 border-t">
+                <div className="flex justify-end gap-2 mt-4 pt-4 border-t flex-wrap">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleOpenCredentialsDialog(employee)}
+                    data-testid={`button-credentials-employee-${employee.id}`}
+                  >
+                    <Key className="h-4 w-4 ml-1" />
+                    بيانات الدخول
+                  </Button>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -548,6 +614,58 @@ export default function EmployeesPage() {
           ))}
         </div>
       )}
+
+      {/* Credentials Dialog */}
+      <Dialog open={credentialsDialogOpen} onOpenChange={setCredentialsDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>تعيين بيانات الدخول - {credentialsEmployee?.fullName}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">اسم المستخدم</label>
+              <Input
+                placeholder="أدخل اسم المستخدم"
+                value={credentialsForm.username}
+                onChange={(e) => setCredentialsForm({...credentialsForm, username: e.target.value})}
+                data-testid="input-credentials-username"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">كلمة المرور الجديدة</label>
+              <Input
+                type="password"
+                placeholder="أدخل كلمة المرور"
+                value={credentialsForm.password}
+                onChange={(e) => setCredentialsForm({...credentialsForm, password: e.target.value})}
+                data-testid="input-credentials-password"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">تأكيد كلمة المرور</label>
+              <Input
+                type="password"
+                placeholder="أعد إدخال كلمة المرور"
+                value={credentialsForm.confirmPassword}
+                onChange={(e) => setCredentialsForm({...credentialsForm, confirmPassword: e.target.value})}
+                data-testid="input-credentials-confirm-password"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setCredentialsDialogOpen(false)}>
+                إلغاء
+              </Button>
+              <Button 
+                onClick={handleSaveCredentials}
+                disabled={credentialsMutation.isPending}
+                data-testid="button-save-credentials"
+              >
+                {credentialsMutation.isPending ? "جاري الحفظ..." : "حفظ"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

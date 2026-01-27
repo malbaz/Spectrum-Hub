@@ -1,35 +1,54 @@
-import type { Express, RequestHandler } from "express";
-import { createServer, type Server } from "http";
+import type { Express, RequestHandler, Request, Response, NextFunction } from "express";
+import { type Server } from "http";
 import { storage } from "./storage";
-import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { insertEmployeeSchema, insertTaskSchema, insertAgendaEventSchema } from "@shared/schema";
 import { z } from "zod";
+import bcrypt from "bcrypt";
+import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
+import { pool } from "./db";
+
+declare module "express-session" {
+  interface SessionData {
+    employeeId?: string;
+  }
+}
+
+// Helper to get current employee from session
+async function getCurrentEmployee(req: Request) {
+  if (!req.session?.employeeId) return null;
+  return await storage.getEmployee(req.session.employeeId);
+}
 
 // Helper to check permissions
-async function checkPermission(req: any, permissionKey: string): Promise<boolean> {
-  const userId = req.user?.claims?.sub;
-  if (!userId) return false;
+async function checkPermission(req: Request, permissionKey: string): Promise<boolean> {
+  const employee = await getCurrentEmployee(req);
+  if (!employee) return false;
   
-  // Get employee by user ID
-  const employees = await storage.getEmployees();
-  const employee = employees.find(e => e.userId === userId);
-  
-  if (!employee) {
-    // If user is not an employee, they only have read access
-    return false;
-  }
-  
-  // Admin role has all permissions
   if (employee.role === "admin") {
     return true;
   }
   
-  // Check specific permission
   const permission = await storage.getPermission(employee.id);
   if (!permission) return false;
   
   return permission[permissionKey as keyof typeof permission] === true;
 }
+
+// Middleware to check if user is authenticated
+const isAuthenticated: RequestHandler = async (req, res, next) => {
+  if (!req.session?.employeeId) {
+    return res.status(401).json({ message: "يجب تسجيل الدخول أولاً" });
+  }
+  
+  const employee = await storage.getEmployee(req.session.employeeId);
+  if (!employee || !employee.isActive) {
+    req.session.destroy(() => {});
+    return res.status(401).json({ message: "جلسة غير صالحة" });
+  }
+  
+  next();
+};
 
 // Middleware to require specific permission
 const requirePermission = (permissionKey: string): RequestHandler => {
@@ -46,15 +65,133 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // Setup authentication
-  await setupAuth(app);
-  registerAuthRoutes(app);
+  // Setup session
+  const PgStore = connectPgSimple(session);
+  app.use(
+    session({
+      store: new PgStore({
+        pool,
+        tableName: "sessions",
+        createTableIfMissing: true,
+      }),
+      secret: process.env.SESSION_SECRET || "spectrum-management-secret-key",
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        secure: process.env.NODE_ENV === "production",
+        httpOnly: true,
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      },
+    })
+  );
+
+  // Auth Routes
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { username, password } = req.body;
+      
+      if (!username || !password) {
+        return res.status(400).json({ message: "اسم المستخدم وكلمة المرور مطلوبان" });
+      }
+
+      const employee = await storage.getEmployeeByUsername(username);
+      if (!employee) {
+        return res.status(401).json({ message: "اسم المستخدم أو كلمة المرور غير صحيحة" });
+      }
+
+      if (!employee.isActive) {
+        return res.status(401).json({ message: "الحساب غير مفعل" });
+      }
+
+      if (!employee.passwordHash) {
+        return res.status(401).json({ message: "لم يتم تعيين كلمة مرور لهذا الحساب" });
+      }
+
+      const isValidPassword = await bcrypt.compare(password, employee.passwordHash);
+      if (!isValidPassword) {
+        return res.status(401).json({ message: "اسم المستخدم أو كلمة المرور غير صحيحة" });
+      }
+
+      req.session.employeeId = employee.id;
+      req.session.save();
+
+      const { passwordHash, ...safeEmployee } = employee;
+      res.json({ message: "تم تسجيل الدخول بنجاح", employee: safeEmployee });
+    } catch (error) {
+      console.error("Login error:", error);
+      res.status(500).json({ message: "فشل تسجيل الدخول" });
+    }
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        return res.status(500).json({ message: "فشل تسجيل الخروج" });
+      }
+      res.clearCookie("connect.sid");
+      res.json({ message: "تم تسجيل الخروج بنجاح" });
+    });
+  });
+
+  app.get("/api/auth/me", async (req, res) => {
+    if (!req.session?.employeeId) {
+      return res.status(401).json({ message: "غير مسجل الدخول" });
+    }
+
+    const employee = await storage.getEmployee(req.session.employeeId);
+    if (!employee) {
+      req.session.destroy(() => {});
+      return res.status(401).json({ message: "جلسة غير صالحة" });
+    }
+
+    const { passwordHash, ...safeEmployee } = employee;
+    res.json(safeEmployee);
+  });
+
+  // Set credentials for employee (admin only)
+  app.post("/api/employees/:id/credentials", isAuthenticated, requirePermission("canManageEmployees"), async (req, res) => {
+    try {
+      const { username, password } = req.body;
+      
+      if (!username || !password) {
+        return res.status(400).json({ message: "اسم المستخدم وكلمة المرور مطلوبان" });
+      }
+
+      if (password.length < 4) {
+        return res.status(400).json({ message: "كلمة المرور يجب أن تكون 4 أحرف على الأقل" });
+      }
+
+      // Check if username already exists for another employee
+      const employeeId = req.params.id as string;
+      const existingEmployee = await storage.getEmployeeByUsername(username);
+      if (existingEmployee && existingEmployee.id !== employeeId) {
+        return res.status(400).json({ message: "اسم المستخدم مستخدم بالفعل" });
+      }
+
+      const passwordHash = await bcrypt.hash(password, 10);
+      const employee = await storage.updateEmployee(employeeId, {
+        username,
+        passwordHash,
+      });
+
+      if (!employee) {
+        return res.status(404).json({ message: "الموظف غير موجود" });
+      }
+
+      res.json({ message: "تم تعيين بيانات الدخول بنجاح" });
+    } catch (error) {
+      console.error("Error setting credentials:", error);
+      res.status(500).json({ message: "فشل في تعيين بيانات الدخول" });
+    }
+  });
 
   // Employees API - Read (all authenticated users can read)
   app.get("/api/employees", isAuthenticated, async (req, res) => {
     try {
       const employees = await storage.getEmployees();
-      res.json(employees);
+      // Remove password hashes from response
+      const safeEmployees = employees.map(({ passwordHash, ...emp }) => emp);
+      res.json(safeEmployees);
     } catch (error) {
       console.error("Error fetching employees:", error);
       res.status(500).json({ message: "فشل في جلب بيانات الموظفين" });
@@ -63,11 +200,12 @@ export async function registerRoutes(
 
   app.get("/api/employees/:id", isAuthenticated, async (req, res) => {
     try {
-      const employee = await storage.getEmployee(req.params.id);
+      const employee = await storage.getEmployee(req.params.id as string);
       if (!employee) {
         return res.status(404).json({ message: "الموظف غير موجود" });
       }
-      res.json(employee);
+      const { passwordHash, ...safeEmployee } = employee;
+      res.json(safeEmployee);
     } catch (error) {
       console.error("Error fetching employee:", error);
       res.status(500).json({ message: "فشل في جلب بيانات الموظف" });
@@ -75,14 +213,19 @@ export async function registerRoutes(
   });
 
   // Employees API - Write (requires canManageEmployees permission)
-  app.post("/api/employees", isAuthenticated, async (req, res) => {
+  app.post("/api/employees", async (req, res) => {
     try {
-      // Check permission for managing employees
-      const hasPermission = await checkPermission(req, "canManageEmployees");
-      // Allow if user has permission, or if no employees exist yet (first employee setup)
       const existingEmployees = await storage.getEmployees();
-      if (!hasPermission && existingEmployees.length > 0) {
-        return res.status(403).json({ message: "ليس لديك صلاحية لإضافة موظفين" });
+      
+      // If there are existing employees, require authentication and permission
+      if (existingEmployees.length > 0) {
+        if (!req.session?.employeeId) {
+          return res.status(401).json({ message: "يجب تسجيل الدخول أولاً" });
+        }
+        const hasPermission = await checkPermission(req, "canManageEmployees");
+        if (!hasPermission) {
+          return res.status(403).json({ message: "ليس لديك صلاحية لإضافة موظفين" });
+        }
       }
 
       const data = insertEmployeeSchema.parse(req.body);
@@ -97,8 +240,18 @@ export async function registerRoutes(
         canViewReports: true,
         canManagePermissions: employee.role === "admin",
       });
+
+      // If this is the first employee (admin setup), set credentials from request
+      if (existingEmployees.length === 0 && req.body.username && req.body.password) {
+        const passwordHash = await bcrypt.hash(req.body.password, 10);
+        await storage.updateEmployee(employee.id, {
+          username: req.body.username,
+          passwordHash,
+        });
+      }
       
-      res.status(201).json(employee);
+      const { passwordHash, ...safeEmployee } = employee;
+      res.status(201).json(safeEmployee);
     } catch (error) {
       console.error("Error creating employee:", error);
       if (error instanceof z.ZodError) {
@@ -110,12 +263,15 @@ export async function registerRoutes(
 
   app.put("/api/employees/:id", isAuthenticated, requirePermission("canManageEmployees"), async (req, res) => {
     try {
-      const data = insertEmployeeSchema.partial().parse(req.body);
-      const employee = await storage.updateEmployee(req.params.id, data);
+      // Don't allow updating username/password through this route
+      const { username, passwordHash, password, ...updateData } = req.body;
+      const data = insertEmployeeSchema.partial().parse(updateData);
+      const employee = await storage.updateEmployee(req.params.id as string, data);
       if (!employee) {
         return res.status(404).json({ message: "الموظف غير موجود" });
       }
-      res.json(employee);
+      const { passwordHash: _, ...safeEmployee } = employee;
+      res.json(safeEmployee);
     } catch (error) {
       console.error("Error updating employee:", error);
       if (error instanceof z.ZodError) {
@@ -127,8 +283,8 @@ export async function registerRoutes(
 
   app.delete("/api/employees/:id", isAuthenticated, requirePermission("canManageEmployees"), async (req, res) => {
     try {
-      await storage.deletePermission(req.params.id);
-      await storage.deleteEmployee(req.params.id);
+      await storage.deletePermission(req.params.id as string);
+      await storage.deleteEmployee(req.params.id as string);
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting employee:", error);
@@ -149,7 +305,7 @@ export async function registerRoutes(
 
   app.get("/api/tasks/:id", isAuthenticated, async (req, res) => {
     try {
-      const task = await storage.getTask(req.params.id);
+      const task = await storage.getTask(req.params.id as string);
       if (!task) {
         return res.status(404).json({ message: "المهمة غير موجودة" });
       }
@@ -165,12 +321,10 @@ export async function registerRoutes(
     try {
       const hasPermission = await checkPermission(req, "canManageTasks");
       const existingEmployees = await storage.getEmployees();
-      // Allow if has permission or no employees setup yet
       if (!hasPermission && existingEmployees.length > 0) {
         return res.status(403).json({ message: "ليس لديك صلاحية لإضافة مهام" });
       }
 
-      // Process dueDate if provided as string
       const body = { ...req.body };
       if (body.dueDate && typeof body.dueDate === "string") {
         body.dueDate = new Date(body.dueDate);
@@ -199,7 +353,6 @@ export async function registerRoutes(
         return res.status(403).json({ message: "ليس لديك صلاحية لتعديل المهام" });
       }
 
-      // Process dueDate if provided as string
       const body = { ...req.body };
       if (body.dueDate && typeof body.dueDate === "string") {
         body.dueDate = new Date(body.dueDate);
@@ -209,7 +362,7 @@ export async function registerRoutes(
       }
 
       const data = insertTaskSchema.partial().parse(body);
-      const task = await storage.updateTask(req.params.id, data);
+      const task = await storage.updateTask(req.params.id as string, data);
       if (!task) {
         return res.status(404).json({ message: "المهمة غير موجودة" });
       }
@@ -231,7 +384,7 @@ export async function registerRoutes(
         return res.status(403).json({ message: "ليس لديك صلاحية لحذف المهام" });
       }
 
-      await storage.deleteTask(req.params.id);
+      await storage.deleteTask(req.params.id as string);
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting task:", error);
@@ -252,7 +405,7 @@ export async function registerRoutes(
 
   app.get("/api/agenda/:id", isAuthenticated, async (req, res) => {
     try {
-      const event = await storage.getAgendaEvent(req.params.id);
+      const event = await storage.getAgendaEvent(req.params.id as string);
       if (!event) {
         return res.status(404).json({ message: "الحدث غير موجود" });
       }
@@ -272,7 +425,6 @@ export async function registerRoutes(
         return res.status(403).json({ message: "ليس لديك صلاحية لإضافة أحداث" });
       }
 
-      // Process dates if provided as strings
       const body = { ...req.body };
       if (body.startTime && typeof body.startTime === "string") {
         body.startTime = new Date(body.startTime);
@@ -301,7 +453,6 @@ export async function registerRoutes(
         return res.status(403).json({ message: "ليس لديك صلاحية لتعديل الأحداث" });
       }
 
-      // Process dates if provided as strings
       const body = { ...req.body };
       if (body.startTime && typeof body.startTime === "string") {
         body.startTime = new Date(body.startTime);
@@ -311,7 +462,7 @@ export async function registerRoutes(
       }
 
       const data = insertAgendaEventSchema.partial().parse(body);
-      const event = await storage.updateAgendaEvent(req.params.id, data);
+      const event = await storage.updateAgendaEvent(req.params.id as string, data);
       if (!event) {
         return res.status(404).json({ message: "الحدث غير موجود" });
       }
@@ -333,7 +484,7 @@ export async function registerRoutes(
         return res.status(403).json({ message: "ليس لديك صلاحية لحذف الأحداث" });
       }
 
-      await storage.deleteAgendaEvent(req.params.id);
+      await storage.deleteAgendaEvent(req.params.id as string);
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting agenda event:", error);
@@ -354,7 +505,7 @@ export async function registerRoutes(
 
   app.get("/api/permissions/:employeeId", isAuthenticated, async (req, res) => {
     try {
-      const permission = await storage.getPermission(req.params.employeeId);
+      const permission = await storage.getPermission(req.params.employeeId as string);
       if (!permission) {
         return res.status(404).json({ message: "الصلاحيات غير موجودة" });
       }
@@ -369,7 +520,7 @@ export async function registerRoutes(
   app.put("/api/permissions/:employeeId", isAuthenticated, requirePermission("canManagePermissions"), async (req, res) => {
     try {
       const permission = await storage.createOrUpdatePermission({
-        employeeId: req.params.employeeId,
+        employeeId: req.params.employeeId as string,
         canManageTasks: req.body.canManageTasks ?? false,
         canManageEmployees: req.body.canManageEmployees ?? false,
         canManageAgenda: req.body.canManageAgenda ?? false,
