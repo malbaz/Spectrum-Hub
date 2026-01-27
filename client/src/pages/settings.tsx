@@ -149,7 +149,7 @@ export default function SettingsPage() {
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="p-4 rounded-lg bg-muted/50">
               <p className="text-sm text-muted-foreground">اسم النظام</p>
-              <p className="font-medium">نظام إدارة الطيف الترددي</p>
+              <p className="font-medium">نظام مكتب ادارة الطيف الترددي</p>
             </div>
             <div className="p-4 rounded-lg bg-muted/50">
               <p className="text-sm text-muted-foreground">الإصدار</p>
