@@ -21,6 +21,8 @@ export const employees = pgTable("employees", {
   phone: varchar("phone"),
   department: varchar("department").notNull(),
   position: varchar("position").notNull(),
+  grade: varchar("grade"),
+  rank: varchar("rank"),
   role: userRoleEnum("role").default("employee").notNull(),
   isActive: boolean("is_active").default(true).notNull(),
   hireDate: timestamp("hire_date").defaultNow(),

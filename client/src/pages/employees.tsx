@@ -55,6 +55,8 @@ const employeeFormSchema = z.object({
   phone: z.string().optional(),
   department: z.string().min(1, "القسم مطلوب"),
   position: z.string().min(1, "المنصب مطلوب"),
+  grade: z.string().optional(),
+  rank: z.string().optional(),
   role: z.enum(["admin", "manager", "employee"]),
   isActive: z.boolean(),
 });
@@ -105,6 +107,8 @@ export default function EmployeesPage() {
       phone: "",
       department: "",
       position: "",
+      grade: "",
+      rank: "",
       role: "employee",
       isActive: true,
     },
@@ -218,6 +222,8 @@ export default function EmployeesPage() {
         phone: employee.phone || "",
         department: employee.department,
         position: employee.position,
+        grade: employee.grade || "",
+        rank: employee.rank || "",
         role: employee.role as any,
         isActive: employee.isActive,
       });
@@ -230,6 +236,8 @@ export default function EmployeesPage() {
         phone: "",
         department: "",
         position: "",
+        grade: "",
+        rank: "",
         role: "employee",
         isActive: true,
       });
@@ -369,6 +377,36 @@ export default function EmployeesPage() {
                     </FormItem>
                   )}
                 />
+
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="grade"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>المرتبة</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="مثال: السابعة" data-testid="input-employee-grade" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="rank"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>الرتبة</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="مثال: الثانية" data-testid="input-employee-rank" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
 
                 <FormField
                   control={form.control}
@@ -546,6 +584,15 @@ export default function EmployeesPage() {
                         <Building className="h-3.5 w-3.5" />
                         <span className="truncate">{employee.department}</span>
                       </div>
+                      {(employee.grade || employee.rank) && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs">
+                            {employee.grade && `المرتبة: ${employee.grade}`}
+                            {employee.grade && employee.rank && " | "}
+                            {employee.rank && `الرتبة: ${employee.rank}`}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center gap-2">
                         <Mail className="h-3.5 w-3.5" />
                         <span className="truncate">{employee.email}</span>
