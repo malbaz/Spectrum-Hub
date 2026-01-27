@@ -427,16 +427,46 @@ export default function TasksPage() {
                     "عالية": "high",
                     "عاجلة": "urgent",
                   };
+                  const employeeNameMap = new Map<string, string>();
+                  employees?.forEach(emp => employeeNameMap.set(emp.fullName, emp.id));
+                  let successCount = 0;
+                  let errorCount = 0;
                   for (const item of data) {
-                    await apiRequest("POST", "/api/tasks", {
-                      title: item.title || "",
-                      description: item.description || "",
-                      status: statusMap[item.status as string] || "pending",
-                      priority: priorityMap[item.priority as string] || "medium",
-                      dueDate: item.dueDate || null,
-                    });
+                    if (!item.title) {
+                      errorCount++;
+                      continue;
+                    }
+                    let parsedDueDate = null;
+                    if (item.dueDate && typeof item.dueDate === "string" && item.dueDate.trim()) {
+                      const dateMatch = String(item.dueDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+                      if (dateMatch) {
+                        parsedDueDate = `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`;
+                      }
+                    }
+                    const assignedToName = String(item.assignedTo || "").trim();
+                    const assignedToId = assignedToName ? employeeNameMap.get(assignedToName) : null;
+                    try {
+                      await apiRequest("POST", "/api/tasks", {
+                        title: item.title,
+                        description: item.description || "",
+                        status: statusMap[item.status as string] || "pending",
+                        priority: priorityMap[item.priority as string] || "medium",
+                        dueDate: parsedDueDate,
+                        assignedTo: assignedToId || null,
+                      });
+                      successCount++;
+                    } catch {
+                      errorCount++;
+                    }
                   }
                   queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+                  toast({
+                    title: errorCount > 0 ? "تم الاستيراد جزئياً" : "تم الاستيراد بنجاح",
+                    description: errorCount > 0 
+                      ? `تم استيراد ${successCount} مهمة، فشل ${errorCount}`
+                      : `تم استيراد ${successCount} مهمة`,
+                    variant: errorCount === data.length ? "destructive" : "default",
+                  });
                 }}
               />
             </div>

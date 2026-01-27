@@ -495,17 +495,55 @@ export default function AgendaPage() {
             filename="agenda"
             title="الأجندة"
             onImport={async (data) => {
+              let successCount = 0;
+              let errorCount = 0;
+              const parseDateTime = (str: string): Date | null => {
+                const match = str.match(/^(\d{4})-(\d{2})-(\d{2})[\sT](\d{2}):(\d{2})/);
+                if (match) {
+                  const [, year, month, day, hour, minute] = match;
+                  return new Date(
+                    parseInt(year), 
+                    parseInt(month) - 1, 
+                    parseInt(day), 
+                    parseInt(hour), 
+                    parseInt(minute)
+                  );
+                }
+                return null;
+              };
               for (const item of data) {
-                await apiRequest("POST", "/api/agenda", {
-                  title: item.title || "",
-                  description: item.description || "",
-                  startTime: new Date(item.startTime as string).toISOString(),
-                  endTime: new Date(item.endTime as string).toISOString(),
-                  location: item.location || "",
-                  isAllDay: item.isAllDay === "نعم",
-                });
+                if (!item.title) {
+                  errorCount++;
+                  continue;
+                }
+                const startDate = parseDateTime(String(item.startTime || ""));
+                const endDate = parseDateTime(String(item.endTime || ""));
+                if (!startDate || !endDate) {
+                  errorCount++;
+                  continue;
+                }
+                try {
+                  await apiRequest("POST", "/api/agenda", {
+                    title: item.title,
+                    description: item.description || "",
+                    startTime: startDate.toISOString(),
+                    endTime: endDate.toISOString(),
+                    location: item.location || "",
+                    isAllDay: item.isAllDay === "نعم",
+                  });
+                  successCount++;
+                } catch {
+                  errorCount++;
+                }
               }
               queryClient.invalidateQueries({ queryKey: ["/api/agenda"] });
+              toast({
+                title: errorCount > 0 ? "تم الاستيراد جزئياً" : "تم الاستيراد بنجاح",
+                description: errorCount > 0 
+                  ? `تم استيراد ${successCount} حدث، فشل ${errorCount}`
+                  : `تم استيراد ${successCount} حدث`,
+                variant: errorCount === data.length ? "destructive" : "default",
+              });
             }}
           />
         </CardHeader>
