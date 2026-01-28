@@ -49,26 +49,26 @@ import { ExportImportMenu } from "@/components/export-import-menu";
 import * as XLSX from "xlsx";
 import type { Employee } from "@shared/schema";
 
-// Function to download import template
+// Function to download import template with Arabic headers
 function downloadImportTemplate() {
   const templateData = [
     {
-      employeeNumber: "001",
-      fullName: "محمد أحمد العلي",
-      email: "mohammed@example.com",
-      phone: "0501234567",
-      department: "قسم الترددات",
-      position: "مهندس ترددات",
-      gradeRank: "المرتبة العاشرة",
+      "رقم الموظف": "001",
+      "الاسم الكامل": "محمد أحمد العلي",
+      "البريد الإلكتروني": "mohammed@example.com",
+      "الهاتف": "0501234567",
+      "القسم": "مكتب إدارة الطيف الترددي",
+      "المنصب": "مهندس ترددات",
+      "الرتبة/المرتبة": "المرتبة العاشرة",
     },
     {
-      employeeNumber: "002",
-      fullName: "سارة خالد السعيد",
-      email: "sara@example.com",
-      phone: "0507654321",
-      department: "قسم التراخيص",
-      position: "أخصائي تراخيص",
-      gradeRank: "المرتبة الثامنة",
+      "رقم الموظف": "002",
+      "الاسم الكامل": "سارة خالد السعيد",
+      "البريد الإلكتروني": "sara@example.com",
+      "الهاتف": "0507654321",
+      "القسم": "مكتب إدارة الطيف الترددي",
+      "المنصب": "أخصائي تراخيص",
+      "الرتبة/المرتبة": "المرتبة الثامنة",
     },
   ];
   
@@ -76,18 +76,18 @@ function downloadImportTemplate() {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "الموظفين");
   
-  // Set RTL and column widths
+  // Set column widths for Arabic text
   worksheet["!cols"] = [
-    { wch: 15 }, // employeeNumber
-    { wch: 25 }, // fullName
-    { wch: 25 }, // email
-    { wch: 15 }, // phone
-    { wch: 20 }, // department
-    { wch: 20 }, // position
-    { wch: 20 }, // gradeRank
+    { wch: 15 }, // رقم الموظف
+    { wch: 30 }, // الاسم الكامل
+    { wch: 30 }, // البريد الإلكتروني
+    { wch: 15 }, // الهاتف
+    { wch: 30 }, // القسم
+    { wch: 25 }, // المنصب
+    { wch: 20 }, // الرتبة/المرتبة
   ];
   
-  XLSX.writeFile(workbook, "employee_import_template.xlsx");
+  XLSX.writeFile(workbook, "نموذج_استيراد_الموظفين.xlsx");
 }
 
 const employeeFormSchema = z.object({
@@ -531,25 +531,75 @@ export default function EmployeesPage() {
                 title="الموظفين"
                 filterLabel={departmentFilter !== "all" ? `القسم: ${departmentFilter}` : undefined}
                 onImport={async (data) => {
+                  // Map Arabic column names to English field names
+                  const columnMap: Record<string, string> = {
+                    "رقم الموظف": "employeeNumber",
+                    "رقم المواقف": "employeeNumber",
+                    "الاسم الكامل": "fullName",
+                    "البريد الإلكتروني": "email",
+                    "البريد الإلكتروني ": "email",
+                    "الهاتف": "phone",
+                    "رقم الهاتف": "phone",
+                    "القسم": "department",
+                    "القسم ": "department",
+                    "المنصب": "position",
+                    "الرتبة/المرتبة": "gradeRank",
+                    "الرتبة": "gradeRank",
+                    "المرتبة": "gradeRank",
+                    "الدور": "role",
+                    "الحالة": "isActive",
+                  };
+                  
                   const roleMap: Record<string, string> = {
                     "مدير النظام": "admin",
                     "مدير": "manager",
                     "موظف": "employee",
                   };
+                  
                   let successCount = 0;
                   let errorCount = 0;
+                  
                   for (const item of data) {
                     try {
+                      // Convert Arabic keys to English
+                      const mappedItem: Record<string, unknown> = {};
+                      for (const [key, value] of Object.entries(item)) {
+                        const trimmedKey = key.trim();
+                        const englishKey = columnMap[trimmedKey] || trimmedKey;
+                        mappedItem[englishKey] = value;
+                      }
+                      
+                      // Get values with fallbacks
+                      const employeeNumber = String(mappedItem.employeeNumber || "").trim();
+                      const fullName = String(mappedItem.fullName || "").trim();
+                      let email = String(mappedItem.email || "").trim();
+                      const phone = String(mappedItem.phone || "").trim();
+                      const department = String(mappedItem.department || "").trim();
+                      const position = String(mappedItem.position || "").trim();
+                      const gradeRank = String(mappedItem.gradeRank || "").trim();
+                      
+                      // Skip if no name
+                      if (!fullName) {
+                        errorCount++;
+                        continue;
+                      }
+                      
+                      // Generate placeholder email if not provided
+                      if (!email) {
+                        const randomId = Math.random().toString(36).substring(2, 8);
+                        email = `employee_${randomId}@placeholder.local`;
+                      }
+                      
                       await apiRequest("POST", "/api/employees", {
-                        employeeNumber: item.employeeNumber || "",
-                        fullName: item.fullName || "",
-                        email: item.email || "",
-                        phone: item.phone || "",
-                        department: item.department || "",
-                        position: item.position || "",
-                        gradeRank: item.gradeRank || "",
-                        role: roleMap[item.role as string] || "employee",
-                        isActive: item.isActive !== "غير نشط",
+                        employeeNumber: employeeNumber || "000",
+                        fullName,
+                        email,
+                        phone,
+                        department: department || "غير محدد",
+                        position: position || "غير محدد",
+                        gradeRank,
+                        role: roleMap[String(mappedItem.role || "")] || "employee",
+                        isActive: mappedItem.isActive !== "غير نشط",
                       });
                       successCount++;
                     } catch (error) {
@@ -557,8 +607,15 @@ export default function EmployeesPage() {
                       console.error("Failed to import employee:", item, error);
                     }
                   }
+                  
                   queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
-                  if (errorCount > 0) {
+                  
+                  if (successCount > 0 && errorCount === 0) {
+                    toast({
+                      title: "تم الاستيراد بنجاح",
+                      description: `تم استيراد ${successCount} موظف`,
+                    });
+                  } else if (errorCount > 0) {
                     toast({
                       title: "تم الاستيراد جزئياً",
                       description: `تم استيراد ${successCount} موظف، فشل ${errorCount}`,
