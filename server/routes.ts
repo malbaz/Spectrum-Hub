@@ -90,11 +90,15 @@ export async function registerRoutes(
     try {
       const { username, password } = req.body;
       
+      console.log("Login attempt:", { username, passwordLength: password?.length });
+      
       if (!username || !password) {
         return res.status(400).json({ message: "اسم المستخدم وكلمة المرور مطلوبان" });
       }
 
       const employee = await storage.getEmployeeByUsername(username);
+      console.log("Employee found:", employee ? { id: employee.id, username: employee.username, hasPasswordHash: !!employee.passwordHash } : null);
+      
       if (!employee) {
         return res.status(401).json({ message: "اسم المستخدم أو كلمة المرور غير صحيحة" });
       }
