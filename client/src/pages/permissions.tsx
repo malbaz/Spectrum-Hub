@@ -4,39 +4,49 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, ListTodo, Calendar, FileText, Settings, CheckCheck, XCircle, Save } from "lucide-react";
+import { Shield, Users, ListTodo, Calendar, FileText, Settings, CheckCheck, XCircle, Save, Plus, Pencil, Trash2 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Employee, Permission } from "@shared/schema";
 
-const permissionItems = [
+// Permission categories with their sub-permissions
+const permissionCategories = [
   {
-    key: "canManageTasks",
-    label: "إدارة المهام",
-    description: "إضافة وتعديل وحذف المهام",
+    id: "tasks",
+    label: "المهام",
     icon: ListTodo,
+    permissions: [
+      { key: "canCreateTasks", label: "إضافة", icon: Plus },
+      { key: "canEditTasks", label: "تعديل", icon: Pencil },
+      { key: "canDeleteTasks", label: "حذف", icon: Trash2 },
+    ],
   },
   {
-    key: "canManageEmployees",
-    label: "إدارة الموظفين",
-    description: "إضافة وتعديل بيانات الموظفين",
+    id: "employees",
+    label: "الموظفين",
     icon: Users,
+    permissions: [
+      { key: "canCreateEmployees", label: "إضافة", icon: Plus },
+      { key: "canEditEmployees", label: "تعديل", icon: Pencil },
+      { key: "canDeleteEmployees", label: "حذف", icon: Trash2 },
+    ],
   },
   {
-    key: "canManageAgenda",
-    label: "إدارة الأجندة",
-    description: "إضافة وتعديل الأحداث والمواعيد",
+    id: "agenda",
+    label: "الأجندة",
     icon: Calendar,
+    permissions: [
+      { key: "canCreateAgenda", label: "إضافة", icon: Plus },
+      { key: "canEditAgenda", label: "تعديل", icon: Pencil },
+      { key: "canDeleteAgenda", label: "حذف", icon: Trash2 },
+    ],
   },
+];
+
+// Other standalone permissions
+const otherPermissions = [
   {
     key: "canViewReports",
     label: "عرض التقارير",
@@ -55,6 +65,16 @@ const roleLabels = {
   admin: "مدير النظام",
   manager: "مدير",
   employee: "موظف",
+};
+
+// Get all permission keys for grant/revoke all
+const getAllPermissionKeys = (): string[] => {
+  const keys: string[] = [];
+  permissionCategories.forEach(cat => {
+    cat.permissions.forEach(p => keys.push(p.key));
+  });
+  otherPermissions.forEach(p => keys.push(p.key));
+  return keys;
 };
 
 export default function PermissionsPage() {
@@ -86,16 +106,16 @@ export default function PermissionsPage() {
 
   const handleGrantAll = () => {
     const allPermissions: Record<string, boolean> = {};
-    permissionItems.forEach(item => {
-      allPermissions[item.key] = true;
+    getAllPermissionKeys().forEach(key => {
+      allPermissions[key] = true;
     });
     setPendingChanges(allPermissions);
   };
 
   const handleRevokeAll = () => {
     const allPermissions: Record<string, boolean> = {};
-    permissionItems.forEach(item => {
-      allPermissions[item.key] = false;
+    getAllPermissionKeys().forEach(key => {
+      allPermissions[key] = false;
     });
     setPendingChanges(allPermissions);
   };
@@ -112,7 +132,6 @@ export default function PermissionsPage() {
   const selectedEmployee = employees?.find(e => e.id === selectedEmployeeId);
   const selectedPermissions = permissions?.find(p => p.employeeId === selectedEmployeeId);
 
-  // Reset pending changes when employee changes
   const handleEmployeeSelect = (employeeId: string) => {
     setSelectedEmployeeId(employeeId);
     setPendingChanges({});
@@ -121,7 +140,6 @@ export default function PermissionsPage() {
   const handlePermissionToggle = (permission: string, currentValue: boolean) => {
     setPendingChanges(prev => {
       const newChanges = { ...prev };
-      // If the pending value equals the original, remove it from pending
       const originalValue = selectedPermissions?.[permission as keyof Permission] as boolean ?? false;
       const newValue = !currentValue;
       
@@ -134,11 +152,31 @@ export default function PermissionsPage() {
     });
   };
 
+  const handleCategoryToggleAll = (category: typeof permissionCategories[0], enable: boolean) => {
+    setPendingChanges(prev => {
+      const newChanges = { ...prev };
+      category.permissions.forEach(p => {
+        const originalValue = selectedPermissions?.[p.key as keyof Permission] as boolean ?? false;
+        if (enable !== originalValue) {
+          newChanges[p.key] = enable;
+        } else {
+          delete newChanges[p.key];
+        }
+      });
+      return newChanges;
+    });
+  };
+
   const getEffectiveValue = (permissionKey: string): boolean => {
     if (permissionKey in pendingChanges) {
       return pendingChanges[permissionKey];
     }
     return selectedPermissions?.[permissionKey as keyof Permission] as boolean ?? false;
+  };
+
+  const getCategoryStatus = (category: typeof permissionCategories[0]) => {
+    const enabled = category.permissions.filter(p => getEffectiveValue(p.key)).length;
+    return { enabled, total: category.permissions.length };
   };
 
   const hasPendingChanges = Object.keys(pendingChanges).length > 0;
@@ -147,7 +185,7 @@ export default function PermissionsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">إدارة الصلاحيات</h1>
-        <p className="text-muted-foreground">تحديد صلاحيات المستخدمين حسب مهامهم</p>
+        <p className="text-muted-foreground">تحديد صلاحيات المستخدمين حسب مهامهم (إضافة، تعديل، حذف)</p>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
@@ -173,7 +211,7 @@ export default function PermissionsPage() {
                 <p>لا يوجد موظفين</p>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2 max-h-[500px] overflow-y-auto">
                 {employees.map(employee => (
                   <button
                     key={employee.id}
@@ -194,7 +232,7 @@ export default function PermissionsPage() {
                       <p className="font-medium truncate">{employee.fullName}</p>
                       <p className="text-xs text-muted-foreground truncate">{employee.position}</p>
                     </div>
-                    <Badge variant="secondary" className="text-xs">
+                    <Badge variant="secondary" className="text-xs shrink-0">
                       {roleLabels[employee.role as keyof typeof roleLabels]}
                     </Badge>
                   </button>
@@ -232,7 +270,7 @@ export default function PermissionsPage() {
                 ))}
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-6">
                 {/* Quick Action Buttons */}
                 <div className="flex flex-wrap gap-2 pb-4 border-b">
                   <Button
@@ -268,41 +306,118 @@ export default function PermissionsPage() {
                   )}
                 </div>
 
-                {permissionItems.map(item => {
-                  const isEnabled = getEffectiveValue(item.key);
-                  const hasChange = item.key in pendingChanges;
-                  return (
-                    <div 
-                      key={item.key} 
-                      className={`flex items-center justify-between gap-4 p-4 rounded-lg border cursor-pointer transition-colors ${
-                        hasChange ? "border-primary bg-primary/5" : "hover-elevate"
-                      }`}
-                      onClick={() => handlePermissionToggle(item.key, isEnabled)}
-                      data-testid={`permission-item-${item.key}`}
-                    >
-                      <div className="flex items-center gap-4">
+                {/* Permission Categories */}
+                <div className="space-y-4">
+                  {permissionCategories.map(category => {
+                    const status = getCategoryStatus(category);
+                    return (
+                      <div key={category.id} className="border rounded-lg p-4">
+                        <div className="flex items-center justify-between mb-4">
+                          <div className="flex items-center gap-3">
+                            <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                              <category.icon className="h-5 w-5 text-primary" />
+                            </div>
+                            <div>
+                              <p className="font-medium">{category.label}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {status.enabled} من {status.total} صلاحيات مفعلة
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleCategoryToggleAll(category, true)}
+                              disabled={updateAllMutation.isPending}
+                              data-testid={`button-enable-all-${category.id}`}
+                            >
+                              <CheckCheck className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleCategoryToggleAll(category, false)}
+                              disabled={updateAllMutation.isPending}
+                              data-testid={`button-disable-all-${category.id}`}
+                            >
+                              <XCircle className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-3">
+                          {category.permissions.map(permission => {
+                            const isEnabled = getEffectiveValue(permission.key);
+                            const hasChange = permission.key in pendingChanges;
+                            return (
+                              <button
+                                key={permission.key}
+                                onClick={() => handlePermissionToggle(permission.key, isEnabled)}
+                                className={`flex items-center gap-2 p-3 rounded-lg border transition-colors ${
+                                  isEnabled
+                                    ? hasChange
+                                      ? "bg-green-500/20 border-green-500"
+                                      : "bg-primary/10 border-primary/30"
+                                    : hasChange
+                                      ? "bg-red-500/10 border-red-500/30"
+                                      : "hover-elevate"
+                                }`}
+                                disabled={updateAllMutation.isPending}
+                                data-testid={`permission-${permission.key}`}
+                              >
+                                <Checkbox
+                                  checked={isEnabled}
+                                  onCheckedChange={() => handlePermissionToggle(permission.key, isEnabled)}
+                                  disabled={updateAllMutation.isPending}
+                                />
+                                <permission.icon className={`h-4 w-4 ${isEnabled ? "text-primary" : "text-muted-foreground"}`} />
+                                <span className={`text-sm ${isEnabled ? "font-medium" : ""}`}>{permission.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Other Permissions */}
+                <div className="space-y-3">
+                  <p className="text-sm font-medium text-muted-foreground">صلاحيات أخرى</p>
+                  {otherPermissions.map(item => {
+                    const isEnabled = getEffectiveValue(item.key);
+                    const hasChange = item.key in pendingChanges;
+                    return (
+                      <button
+                        key={item.key}
+                        onClick={() => handlePermissionToggle(item.key, isEnabled)}
+                        className={`w-full flex items-center gap-4 p-4 rounded-lg border transition-colors text-right ${
+                          hasChange ? "border-primary bg-primary/5" : "hover-elevate"
+                        }`}
+                        disabled={updateAllMutation.isPending}
+                        data-testid={`permission-item-${item.key}`}
+                      >
                         <Checkbox
                           checked={isEnabled}
                           onCheckedChange={() => handlePermissionToggle(item.key, isEnabled)}
                           disabled={updateAllMutation.isPending}
-                          data-testid={`checkbox-permission-${item.key}`}
                         />
-                        <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                        <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                           <item.icon className="h-5 w-5 text-primary" />
                         </div>
-                        <div>
+                        <div className="flex-1">
                           <p className="font-medium">{item.label}</p>
                           <p className="text-sm text-muted-foreground">{item.description}</p>
                         </div>
-                      </div>
-                      {hasChange && (
-                        <Badge variant="secondary" className="text-xs">
-                          {isEnabled ? "سيتم التفعيل" : "سيتم الإلغاء"}
-                        </Badge>
-                      )}
-                    </div>
-                  );
-                })}
+                        {hasChange && (
+                          <Badge variant="secondary" className="text-xs">
+                            {isEnabled ? "سيتم التفعيل" : "سيتم الإلغاء"}
+                          </Badge>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </CardContent>

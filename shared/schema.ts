@@ -63,13 +63,23 @@ export const agendaEvents = pgTable("agenda_events", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// Permissions table
+// Permissions table with granular create/edit/delete permissions
 export const permissions = pgTable("permissions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   employeeId: varchar("employee_id").notNull(),
-  canManageTasks: boolean("can_manage_tasks").default(false).notNull(),
-  canManageEmployees: boolean("can_manage_employees").default(false).notNull(),
-  canManageAgenda: boolean("can_manage_agenda").default(false).notNull(),
+  // Task permissions
+  canCreateTasks: boolean("can_create_tasks").default(false).notNull(),
+  canEditTasks: boolean("can_edit_tasks").default(false).notNull(),
+  canDeleteTasks: boolean("can_delete_tasks").default(false).notNull(),
+  // Employee permissions
+  canCreateEmployees: boolean("can_create_employees").default(false).notNull(),
+  canEditEmployees: boolean("can_edit_employees").default(false).notNull(),
+  canDeleteEmployees: boolean("can_delete_employees").default(false).notNull(),
+  // Agenda permissions
+  canCreateAgenda: boolean("can_create_agenda").default(false).notNull(),
+  canEditAgenda: boolean("can_edit_agenda").default(false).notNull(),
+  canDeleteAgenda: boolean("can_delete_agenda").default(false).notNull(),
+  // Other permissions
   canViewReports: boolean("can_view_reports").default(false).notNull(),
   canManagePermissions: boolean("can_manage_permissions").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
