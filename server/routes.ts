@@ -159,7 +159,7 @@ export async function registerRoutes(
   });
 
   // Set credentials for employee (admin only)
-  app.post("/api/employees/:id/credentials", isAuthenticated, requirePermission("canManageEmployees"), async (req, res) => {
+  app.post("/api/employees/:id/credentials", isAuthenticated, requirePermission("canEditEmployees"), async (req, res) => {
     try {
       const { username, password } = req.body;
       
@@ -232,7 +232,7 @@ export async function registerRoutes(
         if (!req.session?.employeeId) {
           return res.status(401).json({ message: "يجب تسجيل الدخول أولاً" });
         }
-        const hasPermission = await checkPermission(req, "canManageEmployees");
+        const hasPermission = await checkPermission(req, "canCreateEmployees");
         if (!hasPermission) {
           return res.status(403).json({ message: "ليس لديك صلاحية لإضافة موظفين" });
         }
@@ -241,14 +241,22 @@ export async function registerRoutes(
       const data = insertEmployeeSchema.parse(req.body);
       const employee = await storage.createEmployee(data);
       
-      // Create default permissions for the employee
+      // Create default permissions for the employee based on role
+      const isAdmin = employee.role === "admin";
+      const isManager = employee.role === "admin" || employee.role === "manager";
       await storage.createOrUpdatePermission({
         employeeId: employee.id,
-        canManageTasks: employee.role === "admin" || employee.role === "manager",
-        canManageEmployees: employee.role === "admin",
-        canManageAgenda: employee.role === "admin" || employee.role === "manager",
+        canCreateTasks: isManager,
+        canEditTasks: isManager,
+        canDeleteTasks: isAdmin,
+        canCreateEmployees: isAdmin,
+        canEditEmployees: isAdmin,
+        canDeleteEmployees: isAdmin,
+        canCreateAgenda: isManager,
+        canEditAgenda: isManager,
+        canDeleteAgenda: isAdmin,
         canViewReports: true,
-        canManagePermissions: employee.role === "admin",
+        canManagePermissions: isAdmin,
       });
 
       // If this is the first employee (admin setup), set credentials from request
@@ -271,7 +279,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/employees/:id", isAuthenticated, requirePermission("canManageEmployees"), async (req, res) => {
+  app.put("/api/employees/:id", isAuthenticated, requirePermission("canEditEmployees"), async (req, res) => {
     try {
       // Don't allow updating username/password through this route
       const { username, passwordHash, password, ...updateData } = req.body;
@@ -291,7 +299,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/employees/:id", isAuthenticated, requirePermission("canManageEmployees"), async (req, res) => {
+  app.delete("/api/employees/:id", isAuthenticated, requirePermission("canDeleteEmployees"), async (req, res) => {
     try {
       await storage.deletePermission(req.params.id as string);
       await storage.deleteEmployee(req.params.id as string);
@@ -326,10 +334,10 @@ export async function registerRoutes(
     }
   });
 
-  // Tasks API - Write (requires canManageTasks permission)
+  // Tasks API - Write (requires task permissions)
   app.post("/api/tasks", isAuthenticated, async (req, res) => {
     try {
-      const hasPermission = await checkPermission(req, "canManageTasks");
+      const hasPermission = await checkPermission(req, "canCreateTasks");
       const existingEmployees = await storage.getEmployees();
       if (!hasPermission && existingEmployees.length > 0) {
         return res.status(403).json({ message: "ليس لديك صلاحية لإضافة مهام" });
@@ -357,7 +365,7 @@ export async function registerRoutes(
 
   app.put("/api/tasks/:id", isAuthenticated, async (req, res) => {
     try {
-      const hasPermission = await checkPermission(req, "canManageTasks");
+      const hasPermission = await checkPermission(req, "canEditTasks");
       const existingEmployees = await storage.getEmployees();
       if (!hasPermission && existingEmployees.length > 0) {
         return res.status(403).json({ message: "ليس لديك صلاحية لتعديل المهام" });
@@ -388,7 +396,7 @@ export async function registerRoutes(
 
   app.delete("/api/tasks/:id", isAuthenticated, async (req, res) => {
     try {
-      const hasPermission = await checkPermission(req, "canManageTasks");
+      const hasPermission = await checkPermission(req, "canDeleteTasks");
       const existingEmployees = await storage.getEmployees();
       if (!hasPermission && existingEmployees.length > 0) {
         return res.status(403).json({ message: "ليس لديك صلاحية لحذف المهام" });
@@ -426,10 +434,10 @@ export async function registerRoutes(
     }
   });
 
-  // Agenda API - Write (requires canManageAgenda permission)
+  // Agenda API - Write (requires agenda permissions)
   app.post("/api/agenda", isAuthenticated, async (req, res) => {
     try {
-      const hasPermission = await checkPermission(req, "canManageAgenda");
+      const hasPermission = await checkPermission(req, "canCreateAgenda");
       const existingEmployees = await storage.getEmployees();
       if (!hasPermission && existingEmployees.length > 0) {
         return res.status(403).json({ message: "ليس لديك صلاحية لإضافة أحداث" });
@@ -457,7 +465,7 @@ export async function registerRoutes(
 
   app.put("/api/agenda/:id", isAuthenticated, async (req, res) => {
     try {
-      const hasPermission = await checkPermission(req, "canManageAgenda");
+      const hasPermission = await checkPermission(req, "canEditAgenda");
       const existingEmployees = await storage.getEmployees();
       if (!hasPermission && existingEmployees.length > 0) {
         return res.status(403).json({ message: "ليس لديك صلاحية لتعديل الأحداث" });
@@ -488,7 +496,7 @@ export async function registerRoutes(
 
   app.delete("/api/agenda/:id", isAuthenticated, async (req, res) => {
     try {
-      const hasPermission = await checkPermission(req, "canManageAgenda");
+      const hasPermission = await checkPermission(req, "canDeleteAgenda");
       const existingEmployees = await storage.getEmployees();
       if (!hasPermission && existingEmployees.length > 0) {
         return res.status(403).json({ message: "ليس لديك صلاحية لحذف الأحداث" });
@@ -531,9 +539,15 @@ export async function registerRoutes(
     try {
       const permission = await storage.createOrUpdatePermission({
         employeeId: req.params.employeeId as string,
-        canManageTasks: req.body.canManageTasks ?? false,
-        canManageEmployees: req.body.canManageEmployees ?? false,
-        canManageAgenda: req.body.canManageAgenda ?? false,
+        canCreateTasks: req.body.canCreateTasks ?? false,
+        canEditTasks: req.body.canEditTasks ?? false,
+        canDeleteTasks: req.body.canDeleteTasks ?? false,
+        canCreateEmployees: req.body.canCreateEmployees ?? false,
+        canEditEmployees: req.body.canEditEmployees ?? false,
+        canDeleteEmployees: req.body.canDeleteEmployees ?? false,
+        canCreateAgenda: req.body.canCreateAgenda ?? false,
+        canEditAgenda: req.body.canEditAgenda ?? false,
+        canDeleteAgenda: req.body.canDeleteAgenda ?? false,
         canViewReports: req.body.canViewReports ?? false,
         canManagePermissions: req.body.canManagePermissions ?? false,
       });

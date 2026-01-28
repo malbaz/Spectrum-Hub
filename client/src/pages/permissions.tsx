@@ -350,10 +350,10 @@ export default function PermissionsPage() {
                             const isEnabled = getEffectiveValue(permission.key);
                             const hasChange = permission.key in pendingChanges;
                             return (
-                              <button
+                              <div
                                 key={permission.key}
-                                onClick={() => handlePermissionToggle(permission.key, isEnabled)}
-                                className={`flex items-center gap-2 p-3 rounded-lg border transition-colors ${
+                                onClick={() => !updateAllMutation.isPending && handlePermissionToggle(permission.key, isEnabled)}
+                                className={`flex items-center gap-2 p-3 rounded-lg border transition-colors cursor-pointer ${
                                   isEnabled
                                     ? hasChange
                                       ? "bg-green-500/20 border-green-500"
@@ -361,8 +361,7 @@ export default function PermissionsPage() {
                                     : hasChange
                                       ? "bg-red-500/10 border-red-500/30"
                                       : "hover-elevate"
-                                }`}
-                                disabled={updateAllMutation.isPending}
+                                } ${updateAllMutation.isPending ? "opacity-50 pointer-events-none" : ""}`}
                                 data-testid={`permission-${permission.key}`}
                               >
                                 <Checkbox
@@ -372,7 +371,7 @@ export default function PermissionsPage() {
                                 />
                                 <permission.icon className={`h-4 w-4 ${isEnabled ? "text-primary" : "text-muted-foreground"}`} />
                                 <span className={`text-sm ${isEnabled ? "font-medium" : ""}`}>{permission.label}</span>
-                              </button>
+                              </div>
                             );
                           })}
                         </div>
@@ -388,13 +387,12 @@ export default function PermissionsPage() {
                     const isEnabled = getEffectiveValue(item.key);
                     const hasChange = item.key in pendingChanges;
                     return (
-                      <button
+                      <div
                         key={item.key}
-                        onClick={() => handlePermissionToggle(item.key, isEnabled)}
-                        className={`w-full flex items-center gap-4 p-4 rounded-lg border transition-colors text-right ${
+                        onClick={() => !updateAllMutation.isPending && handlePermissionToggle(item.key, isEnabled)}
+                        className={`w-full flex items-center gap-4 p-4 rounded-lg border transition-colors text-right cursor-pointer ${
                           hasChange ? "border-primary bg-primary/5" : "hover-elevate"
-                        }`}
-                        disabled={updateAllMutation.isPending}
+                        } ${updateAllMutation.isPending ? "opacity-50 pointer-events-none" : ""}`}
                         data-testid={`permission-item-${item.key}`}
                       >
                         <Checkbox
@@ -414,7 +412,7 @@ export default function PermissionsPage() {
                             {isEnabled ? "سيتم التفعيل" : "سيتم الإلغاء"}
                           </Badge>
                         )}
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
