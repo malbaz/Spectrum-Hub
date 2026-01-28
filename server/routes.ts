@@ -117,10 +117,15 @@ export async function registerRoutes(
       }
 
       req.session.employeeId = employee.id;
-      req.session.save();
-
-      const { passwordHash, ...safeEmployee } = employee;
-      res.json({ message: "تم تسجيل الدخول بنجاح", employee: safeEmployee });
+      req.session.save((err) => {
+        if (err) {
+          console.error("Session save error:", err);
+          return res.status(500).json({ message: "فشل حفظ الجلسة" });
+        }
+        console.log("Session saved successfully:", req.session.id, req.session.employeeId);
+        const { passwordHash, ...safeEmployee } = employee;
+        res.json({ message: "تم تسجيل الدخول بنجاح", employee: safeEmployee });
+      });
     } catch (error) {
       console.error("Login error:", error);
       res.status(500).json({ message: "فشل تسجيل الدخول" });
