@@ -43,10 +43,52 @@ import { useToast } from "@/hooks/use-toast";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Search, Edit, Trash2, Users, Mail, Phone, Building, Briefcase, Key } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Users, Mail, Phone, Building, Briefcase, Key, FileDown } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ExportImportMenu } from "@/components/export-import-menu";
+import * as XLSX from "xlsx";
 import type { Employee } from "@shared/schema";
+
+// Function to download import template
+function downloadImportTemplate() {
+  const templateData = [
+    {
+      employeeNumber: "001",
+      fullName: "محمد أحمد العلي",
+      email: "mohammed@example.com",
+      phone: "0501234567",
+      department: "قسم الترددات",
+      position: "مهندس ترددات",
+      gradeRank: "المرتبة العاشرة",
+    },
+    {
+      employeeNumber: "002",
+      fullName: "سارة خالد السعيد",
+      email: "sara@example.com",
+      phone: "0507654321",
+      department: "قسم التراخيص",
+      position: "أخصائي تراخيص",
+      gradeRank: "المرتبة الثامنة",
+    },
+  ];
+  
+  const worksheet = XLSX.utils.json_to_sheet(templateData);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "الموظفين");
+  
+  // Set RTL and column widths
+  worksheet["!cols"] = [
+    { wch: 15 }, // employeeNumber
+    { wch: 25 }, // fullName
+    { wch: 25 }, // email
+    { wch: 15 }, // phone
+    { wch: 20 }, // department
+    { wch: 20 }, // position
+    { wch: 20 }, // gradeRank
+  ];
+  
+  XLSX.writeFile(workbook, "employee_import_template.xlsx");
+}
 
 const employeeFormSchema = z.object({
   employeeNumber: z.string().min(1, "رقم الموظف مطلوب"),
@@ -525,6 +567,15 @@ export default function EmployeesPage() {
                   }
                 }}
               />
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={downloadImportTemplate}
+                data-testid="button-download-template"
+              >
+                <FileDown className="h-4 w-4 ml-2" />
+                تحميل نموذج Excel
+              </Button>
             </div>
           </div>
         </CardContent>
