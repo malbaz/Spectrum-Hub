@@ -345,6 +345,7 @@ const features = [
 ];
 
 export default function LandingPage() {
+  const [showLogin, setShowLogin] = useState(false);
   const { data: employees, isLoading } = useQuery<Employee[]>({
     queryKey: ["/api/employees/check"],
     queryFn: async () => {
@@ -388,8 +389,32 @@ export default function LandingPage() {
                     </div>
                   </CardContent>
                 </Card>
-              ) : needsSetup ? (
-                <SetupForm />
+              ) : needsSetup && !showLogin ? (
+                <div className="space-y-4">
+                  <SetupForm />
+                  <div className="text-center">
+                    <button
+                      onClick={() => setShowLogin(true)}
+                      className="text-sm text-primary hover:underline"
+                      data-testid="button-switch-to-login"
+                    >
+                      لدي حساب بالفعل؟ تسجيل الدخول
+                    </button>
+                  </div>
+                </div>
+              ) : showLogin && needsSetup ? (
+                <div className="space-y-4">
+                  <LoginForm />
+                  <div className="text-center">
+                    <button
+                      onClick={() => setShowLogin(false)}
+                      className="text-sm text-primary hover:underline"
+                      data-testid="button-switch-to-setup"
+                    >
+                      مستخدم جديد؟ إعداد النظام
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <LoginForm />
               )}
