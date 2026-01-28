@@ -143,6 +143,7 @@ export async function registerRoutes(
   });
 
   app.get("/api/auth/me", async (req, res) => {
+    console.log("Auth check - Session ID:", req.session?.id, "Employee ID:", req.session?.employeeId);
     if (!req.session?.employeeId) {
       return res.status(401).json({ message: "غير مسجل الدخول" });
     }
