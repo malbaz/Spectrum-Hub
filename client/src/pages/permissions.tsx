@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, ListTodo, Calendar, FileText, Settings } from "lucide-react";
+import { Shield, Users, ListTodo, Calendar, FileText, Settings, CheckCheck, XCircle } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Employee, Permission } from "@shared/schema";
 
@@ -83,6 +83,37 @@ export default function PermissionsPage() {
       toast({ title: "حدث خطأ", description: "فشل في تحديث الصلاحيات", variant: "destructive" });
     },
   });
+
+  const updateAllMutation = useMutation({
+    mutationFn: async (data: { employeeId: string; permissions: Record<string, boolean> }) => {
+      return apiRequest("PUT", `/api/permissions/${data.employeeId}`, data.permissions);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/permissions"] });
+      toast({ title: "تم تحديث جميع الصلاحيات بنجاح" });
+    },
+    onError: () => {
+      toast({ title: "حدث خطأ", description: "فشل في تحديث الصلاحيات", variant: "destructive" });
+    },
+  });
+
+  const handleGrantAll = () => {
+    if (!selectedEmployeeId) return;
+    const allPermissions: Record<string, boolean> = {};
+    permissionItems.forEach(item => {
+      allPermissions[item.key] = true;
+    });
+    updateAllMutation.mutate({ employeeId: selectedEmployeeId, permissions: allPermissions });
+  };
+
+  const handleRevokeAll = () => {
+    if (!selectedEmployeeId) return;
+    const allPermissions: Record<string, boolean> = {};
+    permissionItems.forEach(item => {
+      allPermissions[item.key] = false;
+    });
+    updateAllMutation.mutate({ employeeId: selectedEmployeeId, permissions: allPermissions });
+  };
 
   const getInitials = (name: string) => {
     return name.split(" ").map(n => n[0]).join("").slice(0, 2);
@@ -186,6 +217,29 @@ export default function PermissionsPage() {
               </div>
             ) : (
               <div className="space-y-4">
+                {/* Quick Action Buttons */}
+                <div className="flex flex-wrap gap-2 pb-4 border-b">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleGrantAll}
+                    disabled={updateAllMutation.isPending}
+                    data-testid="button-grant-all"
+                  >
+                    <CheckCheck className="h-4 w-4 ml-2" />
+                    منح جميع الصلاحيات
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRevokeAll}
+                    disabled={updateAllMutation.isPending}
+                    data-testid="button-revoke-all"
+                  >
+                    <XCircle className="h-4 w-4 ml-2" />
+                    إلغاء جميع الصلاحيات
+                  </Button>
+                </div>
                 {permissionItems.map(item => {
                   const isEnabled = selectedPermissions?.[item.key as keyof Permission] as boolean ?? false;
                   return (
