@@ -142,7 +142,7 @@ export function ExportImportMenu<T extends Record<string, unknown>>({
             type="file"
             ref={fileInputRef}
             onChange={handleFileChange}
-            accept=".csv,.json"
+            accept=".csv,.json,.xlsx,.xls"
             className="hidden"
             data-testid="input-import-file"
           />

@@ -1,4 +1,5 @@
 // Export utilities for CSV, JSON, and Excel formats
+import * as XLSX from "xlsx";
 
 export type ExportFormat = "csv" | "json" | "excel";
 
@@ -143,7 +144,7 @@ export function exportData({ filename, format, data, columns }: ExportOptions) {
 }
 
 // Import utilities
-export type ImportFormat = "csv" | "json";
+export type ImportFormat = "csv" | "json" | "xlsx" | "xls";
 
 interface ImportResult<T> {
   success: boolean;
@@ -214,7 +215,7 @@ function parseJSON<T>(content: string): T[] {
   throw new Error("JSON must be an array");
 }
 
-// Read file and return content
+// Read file and return content as text
 export function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -227,20 +228,46 @@ export function readFile(file: File): Promise<string> {
   });
 }
 
+// Read file as ArrayBuffer for Excel files
+export function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const content = e.target?.result as ArrayBuffer;
+      resolve(content);
+    };
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+// Parse Excel file to array of objects
+function parseExcel(buffer: ArrayBuffer): Record<string, string>[] {
+  const workbook = XLSX.read(buffer, { type: "array" });
+  const firstSheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[firstSheetName];
+  const jsonData = XLSX.utils.sheet_to_json<Record<string, string>>(worksheet, { defval: "" });
+  return jsonData;
+}
+
 // Main import function
 export async function importData<T>(file: File): Promise<ImportResult<T>> {
   try {
-    const content = await readFile(file);
     const extension = file.name.split(".").pop()?.toLowerCase();
     
     let data: T[];
     
     if (extension === "csv") {
+      const content = await readFile(file);
       data = parseCSV(content) as T[];
     } else if (extension === "json") {
+      const content = await readFile(file);
       data = parseJSON<T>(content);
+    } else if (extension === "xlsx" || extension === "xls") {
+      const buffer = await readFileAsArrayBuffer(file);
+      data = parseExcel(buffer) as T[];
     } else {
-      return { success: false, error: "صيغة الملف غير مدعومة. استخدم CSV أو JSON" };
+      return { success: false, error: "صيغة الملف غير مدعومة. استخدم CSV أو JSON أو Excel" };
     }
     
     return { success: true, data };
