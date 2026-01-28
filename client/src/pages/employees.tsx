@@ -470,6 +470,7 @@ export default function EmployeesPage() {
                   phone: emp.phone || "",
                   department: emp.department,
                   position: emp.position,
+                  gradeRank: emp.gradeRank || "",
                   role: roleLabels[emp.role as keyof typeof roleLabels],
                   isActive: emp.isActive ? "نشط" : "غير نشط",
                 }))}
@@ -480,6 +481,7 @@ export default function EmployeesPage() {
                   { key: "phone", label: "رقم الهاتف" },
                   { key: "department", label: "القسم" },
                   { key: "position", label: "المنصب" },
+                  { key: "gradeRank", label: "الرتبة/المرتبة" },
                   { key: "role", label: "الدور" },
                   { key: "isActive", label: "الحالة" },
                 ]}
@@ -492,19 +494,35 @@ export default function EmployeesPage() {
                     "مدير": "manager",
                     "موظف": "employee",
                   };
+                  let successCount = 0;
+                  let errorCount = 0;
                   for (const item of data) {
-                    await apiRequest("POST", "/api/employees", {
-                      employeeNumber: item.employeeNumber || "",
-                      fullName: item.fullName || "",
-                      email: item.email || "",
-                      phone: item.phone || "",
-                      department: item.department || "",
-                      position: item.position || "",
-                      role: roleMap[item.role as string] || "employee",
-                      isActive: item.isActive !== "غير نشط",
-                    });
+                    try {
+                      await apiRequest("POST", "/api/employees", {
+                        employeeNumber: item.employeeNumber || "",
+                        fullName: item.fullName || "",
+                        email: item.email || "",
+                        phone: item.phone || "",
+                        department: item.department || "",
+                        position: item.position || "",
+                        gradeRank: item.gradeRank || "",
+                        role: roleMap[item.role as string] || "employee",
+                        isActive: item.isActive !== "غير نشط",
+                      });
+                      successCount++;
+                    } catch (error) {
+                      errorCount++;
+                      console.error("Failed to import employee:", item, error);
+                    }
                   }
                   queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+                  if (errorCount > 0) {
+                    toast({
+                      title: "تم الاستيراد جزئياً",
+                      description: `تم استيراد ${successCount} موظف، فشل ${errorCount}`,
+                      variant: errorCount === data.length ? "destructive" : "default",
+                    });
+                  }
                 }}
               />
             </div>
