@@ -14,7 +14,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Users, ListTodo, Calendar, FileText, Settings, CheckCheck, XCircle, Save } from "lucide-react";
+import { Shield, Users, ListTodo, Calendar, FileText, Settings, CheckCheck, XCircle, Save, Briefcase } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Employee, Permission } from "@shared/schema";
 
@@ -56,6 +56,88 @@ const roleLabels = {
   manager: "مدير",
   employee: "موظف",
 };
+
+// Permission templates for quick selection
+const permissionTemplates = [
+  {
+    id: "tasks",
+    label: "إدارة المهام",
+    description: "صلاحيات إدارة وتتبع المهام",
+    icon: ListTodo,
+    permissions: {
+      canManageTasks: true,
+      canManageEmployees: false,
+      canManageAgenda: false,
+      canViewReports: true,
+      canManagePermissions: false,
+    },
+  },
+  {
+    id: "employees",
+    label: "إدارة الموظفين",
+    description: "صلاحيات إدارة بيانات الموظفين",
+    icon: Users,
+    permissions: {
+      canManageTasks: false,
+      canManageEmployees: true,
+      canManageAgenda: false,
+      canViewReports: true,
+      canManagePermissions: false,
+    },
+  },
+  {
+    id: "agenda",
+    label: "إدارة الأجندة",
+    description: "صلاحيات إدارة المواعيد والأحداث",
+    icon: Calendar,
+    permissions: {
+      canManageTasks: false,
+      canManageEmployees: false,
+      canManageAgenda: true,
+      canViewReports: true,
+      canManagePermissions: false,
+    },
+  },
+  {
+    id: "manager",
+    label: "مدير قسم",
+    description: "صلاحيات المدير (المهام + الأجندة + التقارير)",
+    icon: Briefcase,
+    permissions: {
+      canManageTasks: true,
+      canManageEmployees: false,
+      canManageAgenda: true,
+      canViewReports: true,
+      canManagePermissions: false,
+    },
+  },
+  {
+    id: "admin",
+    label: "مدير النظام",
+    description: "جميع الصلاحيات الكاملة",
+    icon: Shield,
+    permissions: {
+      canManageTasks: true,
+      canManageEmployees: true,
+      canManageAgenda: true,
+      canViewReports: true,
+      canManagePermissions: true,
+    },
+  },
+  {
+    id: "viewer",
+    label: "مشاهد فقط",
+    description: "عرض التقارير فقط بدون تعديل",
+    icon: FileText,
+    permissions: {
+      canManageTasks: false,
+      canManageEmployees: false,
+      canManageAgenda: false,
+      canViewReports: true,
+      canManagePermissions: false,
+    },
+  },
+];
 
 export default function PermissionsPage() {
   const { toast } = useToast();
@@ -103,6 +185,10 @@ export default function PermissionsPage() {
   const handleApplyChanges = () => {
     if (!selectedEmployeeId || Object.keys(pendingChanges).length === 0) return;
     updateAllMutation.mutate({ employeeId: selectedEmployeeId, permissions: pendingChanges });
+  };
+
+  const handleApplyTemplate = (template: typeof permissionTemplates[0]) => {
+    setPendingChanges(template.permissions);
   };
 
   const getInitials = (name: string) => {
@@ -267,6 +353,33 @@ export default function PermissionsPage() {
                     </Button>
                   )}
                 </div>
+
+                {/* Permission Templates */}
+                <div className="pb-4 border-b">
+                  <p className="text-sm font-medium mb-3">قوالب الصلاحيات الجاهزة:</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {permissionTemplates.map(template => (
+                      <button
+                        key={template.id}
+                        onClick={() => handleApplyTemplate(template)}
+                        className="flex items-center gap-2 p-3 rounded-lg border hover-elevate text-right"
+                        disabled={updateAllMutation.isPending}
+                        data-testid={`template-${template.id}`}
+                      >
+                        <div className="h-8 w-8 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
+                          <template.icon className="h-4 w-4 text-primary" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{template.label}</p>
+                          <p className="text-xs text-muted-foreground truncate">{template.description}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Individual Permissions */}
+                <p className="text-sm font-medium">الصلاحيات التفصيلية:</p>
                 {permissionItems.map(item => {
                   const isEnabled = getEffectiveValue(item.key);
                   const hasChange = item.key in pendingChanges;
